@@ -1,22 +1,42 @@
 # One-time setup on a machine where the repo is loaded as an unpacked extension.
-#   powershell -ExecutionPolicy Bypass -File tools\install.ps1            # protocol handler only
-#   powershell -ExecutionPolicy Bypass -File tools\install.ps1 -AutoPull  # plus pull at logon / unlock / daily
+#   powershell -ExecutionPolicy Bypass -File tools\install.ps1
+#   powershell -ExecutionPolicy Bypass -File tools\install.ps1 -ExtensionId <id>   # if the computed id is wrong
+#   powershell -ExecutionPolicy Bypass -File tools\install.ps1 -AutoPull           # plus pull at logon / unlock / daily
 #
-# Registers the mytube:// protocol (current user, no admin): the "Check for updates" button
-# in the options page opens mytube://pull, which runs tools\pull.vbs.
-param([switch]$AutoPull)
+# Registers the native messaging host "com.mytube.pull" (current user, no admin) that the
+# "Check for updates" button talks to. The extension id is shown on the options page.
+param([string]$ExtensionId, [switch]$AutoPull)
 
 $repo = Split-Path -Parent $PSScriptRoot
-$vbs = Join-Path $PSScriptRoot 'pull.vbs'
 
-$key = 'HKCU:\Software\Classes\mytube'
-New-Item -Path "$key\shell\open\command" -Force | Out-Null
-Set-ItemProperty -Path $key -Name '(default)' -Value 'URL:MyTube update'
-Set-ItemProperty -Path $key -Name 'URL Protocol' -Value ''
-Set-ItemProperty -Path "$key\shell\open\command" -Name '(default)' -Value "wscript.exe `"$vbs`" `"%1`""
-Write-Host "mytube:// handler registered -> $vbs"
+if (-not $ExtensionId) {
+  # Chromium derives an unpacked extension's id from the absolute path as a UTF-16 string:
+  # sha256 -> first 32 hex chars -> 0-9a-f mapped to a-p. Case must match the loaded path.
+  $bytes = [Text.Encoding]::Unicode.GetBytes($repo)
+  $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($bytes)
+  $hex = -join ($hash[0..15] | ForEach-Object { $_.ToString('x2') })
+  $ExtensionId = -join ($hex.ToCharArray() | ForEach-Object { [char]([int][char]'a' + [Convert]::ToInt32([string]$_, 16)) })
+}
+
+$manifest = Join-Path $PSScriptRoot 'com.mytube.pull.json'
+@{
+  name = 'com.mytube.pull'
+  description = 'MyTube: git pull for the unpacked extension'
+  path = (Join-Path $PSScriptRoot 'host.cmd')
+  type = 'stdio'
+  allowed_origins = @("chrome-extension://$ExtensionId/")
+} | ConvertTo-Json | Set-Content -Path $manifest -Encoding ASCII
+
+foreach ($vendor in 'Google\Chrome', 'Chromium', 'Vivaldi') {
+  $key = "HKCU:\Software\$vendor\NativeMessagingHosts\com.mytube.pull"
+  New-Item -Path $key -Force | Out-Null
+  Set-ItemProperty -Path $key -Name '(default)' -Value $manifest
+}
+Write-Host "Native host registered for extension id $ExtensionId"
+Write-Host "If the options page shows a different id, rerun with -ExtensionId <id>."
 
 if ($AutoPull) {
+  $vbs = Join-Path $PSScriptRoot 'pull.vbs'
   $user = "$env:USERDOMAIN\$env:USERNAME"
   $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$vbs`""
   $logon = New-ScheduledTaskTrigger -AtLogOn -User $user

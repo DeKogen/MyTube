@@ -13,15 +13,15 @@ After editing files: Reload on the extension card, then reload the YouTube tab.
 
 ## Sync between machines
 
-On the other machine clone the repo, load it unpacked, then run once:
+On the other machine clone the repo over HTTPS, load it unpacked, then run once:
 
 ```
 powershell -ExecutionPolicy Bypass -File tools\install.ps1
 ```
 
-It registers the `mytube://` protocol for the current user. The "Check for updates" button in options opens `mytube://pull`, which runs `git pull` through `tools\pull.vbs` and reloads the extension when the manifest version changes, so bump `version` with every push. Open YouTube tabs need a refresh after a reload.
+It registers a native messaging host (current user, no admin, no prompts). "Check for updates" in options asks the host to run `git pull` and reloads the extension when the manifest version changes, so bump `version` with every push. The options page shows the extension id; if it differs from the one the installer printed, rerun with `-ExtensionId <id>`. Open YouTube tabs need a refresh after a reload.
 
-Optional: `-AutoPull` also registers a scheduled task that pulls at logon, on session unlock and once a day; the extension re-reads `manifest.json` every 15 minutes and reloads itself on a version change. `tools\uninstall.ps1` removes both.
+Optional: `-AutoPull` also registers a scheduled task that pulls at logon, on session unlock and once a day; the extension re-reads `manifest.json` every 15 minutes and reloads itself on a version change. `tools\uninstall.ps1` removes everything.
 
 ## Layout
 
@@ -36,7 +36,7 @@ Optional: `-AutoPull` also registers a scheduled task that pulls at logon, on se
 | `options/` | Options page: toggles, custom elements, quality rules, recommendations, SponsorBlock, export/import. |
 | `popup/` | Toolbar popup: on/off, pick element, current quality, channel boost. |
 | `icons/make-icons.py` | Icon generator (retro TV). `python icons/make-icons.py`, needs Pillow. |
-| `tools/` | `mytube://` handler and optional pull task for a second machine. |
+| `tools/` | Native messaging host for updates and optional pull task for a second machine. |
 
 ## Add a toggle
 

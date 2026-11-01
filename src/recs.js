@@ -537,6 +537,28 @@ const MYTUBE_RECS = (() => {
     profileTimer = setTimeout(() => { rebuildProfile(); schedule(); }, 1000);
   }
 
+  // Scores a card-like object with the given settings and profile (used by the options preview).
+  function scoreWith(cfg, c, page, prof) {
+    const savedS = S, savedIdx = chIndex, savedProf = profile;
+    S = cfg; indexChannels(); reCache.clear();
+    if (prof) profile = prof;
+    try {
+      const letters = c.title.match(/\p{L}/gu) || [];
+      const upper = c.title.match(/\p{Lu}/gu) || [];
+      return score({
+        id: c.id || 'x', title: c.title, channelName: c.channelName || '', channelKey: c.channelKey || '',
+        duration: c.duration === undefined ? null : c.duration, live: !!c.live, upcoming: !!c.upcoming, short: !!c.short,
+        views: c.views === undefined ? null : c.views, ageDays: c.ageDays === undefined ? null : c.ageDays,
+        watchedPct: c.watchedPct || 0, titleLen: c.title.length,
+        capsRatio: letters.length >= 8 ? Math.round((upper.length / letters.length) * 100) / 100 : 0,
+        exclam: (c.title.match(/!/g) || []).length,
+        emoji: (c.title.match(/\p{Extended_Pictographic}/gu) || []).length,
+      }, page);
+    } finally {
+      S = savedS; chIndex = savedIdx; profile = savedProf; reCache.clear();
+    }
+  }
+
   // ---------- public API ----------
   function setSettings(recs, globallyEnabled) {
     S = recs;
@@ -571,7 +593,7 @@ const MYTUBE_RECS = (() => {
   }
 
   return {
-    setSettings, recordWatch, status, schedule, buildProfile, normalizeChannelInput, KEYS: MYTUBE_RECS_KEYS,
+    setSettings, recordWatch, status, schedule, buildProfile, normalizeChannelInput, scoreWith, KEYS: MYTUBE_RECS_KEYS,
     // internals, for tests and console debugging
     _: { parseViews, parseAgeDays, tokens, cmp, extract, score, channelKeyFromHref },
   };

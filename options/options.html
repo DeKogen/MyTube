@@ -7,21 +7,21 @@
 </head>
 <body>
   <nav id="nav">
-    <div class="brand">MyTube</div>
-    <a href="#general">General</a>
+    <div class="brand"><img src="../icons/48.png" alt=""><span>MyTube</span><em id="nav-version"></em></div>
+    <a href="#general" data-ch="00">General</a>
     <div id="nav-groups"></div>
-    <a href="#custom">Custom elements</a>
-    <a href="#quality">Quality</a>
-    <a href="#recs">Recommendations</a>
-    <a href="#sb">SponsorBlock</a>
-    <a href="#io">Export / import</a>
+    <a href="#custom" data-ch="09">Custom elements</a>
+    <a href="#quality" data-ch="10">Quality</a>
+    <a href="#recs" data-ch="11">Recommendations</a>
+    <a href="#sb" data-ch="12">SponsorBlock</a>
+    <a href="#io" data-ch="13">Export / import</a>
     <div class="saved" id="saved"></div>
   </nav>
 
   <main id="main">
-    <section id="general">
+    <section id="general" class="card" data-scene="home">
       <h2>General</h2>
-      <label class="row"><input type="checkbox" id="enabled"><span><b>Extension enabled</b><small>Untick to see YouTube as is for a while.</small></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="enabled"><i></i></span><span class="text"><b>Extension enabled</b><small>Switch off to see YouTube as is for a while.</small></span></label>
       <p class="muted">Hotkey <kbd>Alt+Shift+M</kbd> on a YouTube page starts the element picker. Change it at <code>vivaldi://extensions/shortcuts</code>.</p>
       <h3>Updates</h3>
       <div class="btns">
@@ -35,7 +35,7 @@
 
     <div id="groups"></div>
 
-    <section id="custom">
+    <section id="custom" class="card" data-scene="home">
       <h2>Custom elements</h2>
       <p class="muted">Everything hidden with the picker lives here. Selectors can be edited by hand.</p>
       <div id="custom-list"></div>
@@ -47,11 +47,12 @@
       <div class="error" id="custom-error"></div>
     </section>
 
-    <section id="quality">
+    <section id="quality" class="card" data-scene="quality">
       <h2>Video quality</h2>
-      <label class="row"><input type="checkbox" id="q-enabled"><span><b>Manage quality</b></span></label>
-      <label class="row"><input type="checkbox" id="q-resize"><span><b>Re-evaluate on window resize</b></span></label>
-      <label class="row"><input type="checkbox" id="q-manual"><span><b>Leave quality alone if I picked it in the player menu</b><small>Until the video changes.</small></span></label>
+      <p class="muted">The TV shows which rule fires for the simulated player and network.</p>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="q-enabled"><i></i></span><span class="text"><b>Manage quality</b></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="q-resize"><i></i></span><span class="text"><b>Re-evaluate on window resize</b></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="q-manual"><i></i></span><span class="text"><b>Leave quality alone if I picked it in the player menu</b><small>Until the video changes.</small></span></label>
       <div class="inline">
         <label>Default quality (when no rule matches)</label>
         <select id="q-fallback"></select>
@@ -64,7 +65,7 @@
 
       <h3>Speed probe</h3>
       <p class="muted">The browser's <code>downlink</code> is capped at 10 Mbps and estimated from recent tab activity: a fresh page often reports 1–2 Mbps on a good connection, so rules on it easily lower quality. For real numbers enable the probe: the extension downloads a file every N minutes and computes the speed, available in conditions as <code>speedMbps</code>.</p>
-      <label class="row"><input type="checkbox" id="probe-enabled"><span><b>Measure speed</b></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="probe-enabled"><i></i></span><span class="text"><b>Measure speed</b></span></label>
       <div class="inline"><label>Probe file URL</label><input id="probe-url" size="60"></div>
       <div class="inline"><label>At most once every (minutes)</label><input id="probe-ttl" type="number" min="1" style="width:80px"></div>
       <p class="muted small">Another host must be added to <code>host_permissions</code> in manifest.json.</p>
@@ -75,14 +76,14 @@
       </details>
     </section>
 
-    <section id="recs">
+    <section id="recs" class="card" data-scene="recs">
       <h2>Recommendations</h2>
-      <p class="muted">Every video card gets a score: channel boost plus <b>all</b> matching rules. Below a threshold the card is dimmed or hidden. Keys like <code>channelAffinity</code> and <code>keywordHits</code> come from your watch history, which stays in the browser.</p>
-      <label class="row"><input type="checkbox" id="r-enabled"><span><b>Score video cards</b></span></label>
+      <p class="muted">Every video card gets a score: channel boost plus <b>all</b> matching rules. Below a threshold the card is dimmed or hidden. The TV scores a set of sample cards with your current rules; hover a score to see why. Keys like <code>channelAffinity</code> and <code>keywordHits</code> come from your watch history, which stays in the browser.</p>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="r-enabled"><i></i></span><span class="text"><b>Score video cards</b></span></label>
       <div class="inline"><label>Hide when score is below</label><input id="r-hide" type="number" style="width:90px"></div>
       <div class="inline"><label>Dim when score is below</label><input id="r-dim" type="number" style="width:90px"></div>
-      <label class="row"><input type="checkbox" id="r-sort"><span><b>Sort Home and Subscriptions by score</b><small>The feed stops being chronological, and newly loaded cards may jump above ones you have seen.</small></span></label>
-      <label class="row"><input type="checkbox" id="r-score"><span><b>Show the score on cards</b><small>Hover the score to see which rules fired. Handy while tuning.</small></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="r-sort"><i></i></span><span class="text"><b>Sort Home and Subscriptions by score</b><small>The feed stops being chronological, and newly loaded cards may jump above ones you have seen.</small></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="r-score"><i></i></span><span class="text"><b>Show the score on cards</b><small>Hover the score to see which rules fired. Handy while tuning.</small></span></label>
 
       <h3>Where to apply</h3>
       <div id="r-pages"></div>
@@ -102,7 +103,7 @@
       </div>
 
       <h3>Learning from history</h3>
-      <label class="row"><input type="checkbox" id="r-learn"><span><b>Remember what I watch and how much of it</b><small>Only seconds actually played count. This drives <code>channelAffinity</code>, <code>channelWatched</code>, <code>channelCompletion</code> and <code>keywordHits</code>. Entries older than three months weigh half.</small></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="r-learn"><i></i></span><span class="text"><b>Remember what I watch and how much of it</b><small>Only seconds actually played count. This drives <code>channelAffinity</code>, <code>channelWatched</code>, <code>channelCompletion</code> and <code>keywordHits</code>. Entries older than three months weigh half.</small></span></label>
       <div class="btns">
         <button id="r-hist-export">Download history (JSON)</button>
         <button id="r-hist-clear" class="danger">Clear history</button>
@@ -115,19 +116,19 @@
       </details>
     </section>
 
-    <section id="sb">
+    <section id="sb" class="card" data-scene="sb">
       <h2>SponsorBlock</h2>
       <p class="muted">Segments come from the <a href="https://sponsor.ajay.app" target="_blank" rel="noopener">SponsorBlock</a> database. The request uses the first characters of the video ID hash, so the server cannot tell what you watch. No voting or submitting from here.</p>
-      <label class="row"><input type="checkbox" id="sb-enabled"><span><b>Enable SponsorBlock</b></span></label>
-      <label class="row"><input type="checkbox" id="sb-markers"><span><b>Show segments on the progress bar</b></span></label>
-      <label class="row"><input type="checkbox" id="sb-toast"><span><b>Show "Skipped" with an Undo button</b></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="sb-enabled"><i></i></span><span class="text"><b>Enable SponsorBlock</b></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="sb-markers"><i></i></span><span class="text"><b>Show segments on the progress bar</b></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="sb-toast"><i></i></span><span class="text"><b>Show "Skipped" with an Undo button</b></span></label>
       <h3>Categories</h3>
       <div id="sb-categories"></div>
       <div class="inline"><label>Server</label><input id="sb-server" size="40"></div>
       <p class="muted small">Another host must be added to <code>host_permissions</code> in manifest.json.</p>
     </section>
 
-    <section id="io">
+    <section id="io" class="card" data-scene="home">
       <h2>Export / import</h2>
       <div class="btns">
         <button id="export">Download settings (JSON)</button>
@@ -141,9 +142,22 @@
     </section>
   </main>
 
+  <aside id="tv-wrap">
+    <div class="tv">
+      <div class="antenna l"></div><div class="antenna r"></div>
+      <div class="bezel"><div class="screen" id="screen"></div></div>
+      <div class="knob k1"></div><div class="knob k2"></div>
+      <div class="grille"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="foot l"></div><div class="foot r"></div>
+    </div>
+    <div class="tv-caption" id="tv-caption">Preview</div>
+    <label class="tv-ghost"><input type="checkbox" id="tv-ghost" checked> show hidden parts faintly</label>
+  </aside>
+
   <script src="../src/registry.js"></script>
   <script src="../src/settings.js"></script>
   <script src="../src/recs.js"></script>
+  <script src="preview.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

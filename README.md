@@ -33,7 +33,7 @@ Optional: `-AutoPull` also registers a scheduled task that pulls at logon, on se
 | `src/recs.js` | Recommendation engine: parses cards, scores them, builds the history profile. |
 | `src/player.js` | Page context: quality rules, player API, watch tracking, SponsorBlock. |
 | `src/background.js` | Hotkey, speed probe, SponsorBlock requests. |
-| `options/` | Options page: toggles, custom elements, quality rules, recommendations, SponsorBlock, export/import. |
+| `options/` | Options page: toggles, custom elements, quality rules, recommendations, SponsorBlock, export/import. `preview.js` renders the TV preview: schematic YouTube pages that react to toggles, a quality rule simulator, scored sample cards, a SponsorBlock bar. |
 | `popup/` | Toolbar popup: on/off, pick element, current quality, channel boost. |
 | `icons/make-icons.py` | Icon generator (retro TV). `python icons/make-icons.py`, needs Pillow. |
 | `tools/` | Native messaging host for updates and optional pull task for a second machine. |
@@ -48,7 +48,7 @@ In `src/registry.js`:
   css: '#comments #published-time-text' },
 ```
 
-`def: true` = on by default. For behaviour beyond CSS add `action: 'name'` and handle it in `runActions()` in `content.js`.
+`def: true` = on by default. For behaviour beyond CSS add `action: 'name'` and handle it in `runActions()` in `content.js`. Give the toggle a preview by adding an element with `data-t="<id>"` to the matching scene in `options/preview.js`.
 
 ## Hide anything without code
 

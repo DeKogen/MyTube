@@ -39,6 +39,7 @@ function esc(s) {
 
 function save(immediate) {
   clearTimeout(saveTimer);
+  if (typeof MYTUBE_PREVIEW !== 'undefined') MYTUBE_PREVIEW.update(S);
   const doSave = async () => {
     await mytubeSave(S);
     $('saved').textContent = 'Saved ' + new Date().toLocaleTimeString();
@@ -48,21 +49,75 @@ function save(immediate) {
 }
 
 // ---------- toggles ----------
+// Which preview scene a toggle group belongs to.
+const GROUP_SCENE = { home: 'home', shorts: 'home', thumbs: 'home', promo: 'home', header: 'home', watch: 'watch', player: 'watch', comments: 'comments' };
+
 function renderGroups() {
   const nav = $('nav-groups');
   const root = $('groups');
-  nav.innerHTML = MYTUBE_GROUPS.map((g) => `<a href="#g-${g.id}">${esc(g.title)}</a>`).join('');
+  nav.innerHTML = MYTUBE_GROUPS.map((g, i) => `<a href="#g-${g.id}" data-ch="${String(i + 1).padStart(2, '0')}">${esc(g.title)}</a>`).join('');
   root.innerHTML = MYTUBE_GROUPS.map((g) => {
     const items = MYTUBE_REGISTRY.filter((it) => it.group === g.id);
-    return `<section id="g-${g.id}"><h2>${esc(g.title)}</h2>${items.map(renderToggle).join('')}</section>`;
+    return `<section id="g-${g.id}" class="card" data-scene="${GROUP_SCENE[g.id] || 'home'}"><h2>${esc(g.title)}</h2>${items.map(renderToggle).join('')}</section>`;
   }).join('');
+}
+
+function switchHtml(attrs, checked) {
+  return `<span class="switch"><input type="checkbox" ${attrs}${checked ? ' checked' : ''}><i></i></span>`;
 }
 
 function renderToggle(it) {
   const on = !!S.toggles[it.id];
   const dim = it.requires && !it.requires.every((id) => S.toggles[id]);
-  return `<label class="row${dim ? ' dim' : ''}"><input type="checkbox" data-toggle="${it.id}"${on ? ' checked' : ''}>
-    <span><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}${it.words ? `<small>Matches badges: ${esc(it.words.join(', '))}</small>` : ''}${it.pattern ? `<small>Badge regex: ${esc(it.pattern)}</small>` : ''}${it.css ? `<code>${esc(it.css)}</code>` : ''}${it.action ? '<small>Behaviour (not CSS)</small>' : ''}</span></label>`;
+  return `<label class="toggle${dim ? ' dim' : ''}" data-row="${it.id}">${switchHtml(`data-toggle="${it.id}"`, on)}
+    <span class="text"><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}${it.words ? `<small>Matches badges: ${esc(it.words.join(', '))}</small>` : ''}${it.pattern ? `<small>Badge regex: ${esc(it.pattern)}</small>` : ''}${it.css ? `<code>${esc(it.css)}</code>` : ''}${it.action ? '<small>Behaviour (not CSS)</small>' : ''}</span></label>`;
+}
+
+// ---------- preview wiring ----------
+let currentScene = '';
+function setScene(name) {
+  if (name === currentScene) return;
+  currentScene = name;
+  MYTUBE_PREVIEW.show(name);
+  $('tv-caption').textContent = { home: 'Home feed', watch: 'Watch page', comments: 'Comments', quality: 'Quality simulator', recs: 'Sample cards, scored', sb: 'SponsorBlock' }[name] || 'Preview';
+  for (const s of document.querySelectorAll('section.card')) s.classList.toggle('active', s.dataset.scene === name);
+}
+
+function bindPreview() {
+  MYTUBE_PREVIEW.init($('screen'), S);
+  const sections = [...document.querySelectorAll('section.card[data-scene]')];
+  const visible = new Map();
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) visible.set(e.target, e.isIntersecting ? e.intersectionRatio : 0);
+    let best = null;
+    let bestR = 0;
+    for (const s of sections) {
+      const r = visible.get(s) || 0;
+      if (r > bestR) { best = s; bestR = r; }
+    }
+    if (best) setScene(best.dataset.scene);
+  }, { threshold: [0, .1, .25, .5, .75, 1], rootMargin: '-10% 0px -40% 0px' });
+  sections.forEach((s) => io.observe(s));
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('#nav a[href^="#"]');
+    if (!a) return;
+    const target = document.querySelector(a.getAttribute('href'));
+    if (target && target.dataset.scene) setScene(target.dataset.scene);
+  });
+  $('groups').addEventListener('mouseover', (e) => {
+    const row = e.target.closest('[data-row]');
+    if (row) MYTUBE_PREVIEW.peek(row.dataset.row);
+  });
+  $('groups').addEventListener('mouseleave', () => MYTUBE_PREVIEW.peek(null));
+  let ghost = true;
+  try { ghost = localStorage.getItem('mytube-preview-ghost') !== '0'; } catch (e) { /* storage unavailable */ }
+  $('tv-ghost').checked = ghost;
+  MYTUBE_PREVIEW.setGhost(ghost);
+  $('tv-ghost').addEventListener('change', (e) => {
+    MYTUBE_PREVIEW.setGhost(e.target.checked);
+    try { localStorage.setItem('mytube-preview-ghost', e.target.checked ? '1' : '0'); } catch (err) { /* ignore */ }
+  });
+  setScene('home');
 }
 
 // ---------- custom elements ----------
@@ -170,7 +225,7 @@ function renderRecsStatic() {
   $('r-score').checked = r.showScore;
   $('r-learn').checked = r.learn.enabled;
   $('r-pages').innerHTML = '<div class="pages">' + Object.keys(r.pages).map((p) =>
-    `<label class="row"><input type="checkbox" data-page="${p}"${r.pages[p] ? ' checked' : ''}><span>${esc(PAGE_LABELS[p] || p)}</span></label>`).join('') + '</div>';
+    `<label class="toggle">${switchHtml(`data-page="${p}"`, r.pages[p])}<span class="text">${esc(PAGE_LABELS[p] || p)}</span></label>`).join('') + '</div>';
   $('r-keys-table').innerHTML = RKEYS.map((k) => `<tr><td>${k.k}</td><td>${esc(k.l)}${k.values ? ` (${k.values.join(', ')})` : ''}</td></tr>`).join('');
 }
 
@@ -213,6 +268,7 @@ function renderChannels() {
 
 function renderProfile() {
   const p = MYTUBE_RECS.buildProfile(HISTORY);
+  MYTUBE_PREVIEW.update(S, p);
   const chans = Object.values(p.channels).sort((a, b) => b.affinity - a.affinity || b.n - a.n);
   const terms = Object.entries(p.terms).sort((a, b) => b[1].w - a[1].w).slice(0, 30);
   const fmt = (n) => n.toLocaleString('en-US');
@@ -634,6 +690,8 @@ async function init() {
   bindRecs();
   bindSponsorBlock();
   bindUpdates();
+  $('nav-version').textContent = 'v' + chrome.runtime.getManifest().version;
+  bindPreview();
   loadHistoryForProfile();
 }
 init();

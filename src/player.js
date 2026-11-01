@@ -390,7 +390,7 @@
         'box-shadow:0 2px 10px rgba(0,0,0,.5);transition:opacity .3s';
       host.appendChild(el);
     }
-    el.innerHTML = '';
+    el.replaceChildren();
     el.append(`Пропущено: ${SB_LABELS[s.category] || s.category}`);
     const back = document.createElement('button');
     back.textContent = 'Вернуть';
@@ -423,7 +423,7 @@
       box.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:40';
     }
     if (box.parentElement !== bar) bar.appendChild(box);
-    box.innerHTML = '';
+    box.replaceChildren();
     for (const s of sb.segments) {
       if (sbMode(s) === 'off') continue;
       const m = document.createElement('div');

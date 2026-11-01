@@ -130,13 +130,28 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
   }
 
   function parseViews(text) {
-    const m = text.match(/(\d[\d\s.,  ]*)\s*(тыс|млн|млрд|k|m|b)?\.?\s*(просмотр|views?|зрител|watching)/i);
+    let m = text.match(/(\d[\d\s.,  ]*)\s*(тыс|млн|млрд|k|m|b)?\.?\s*(просмотр|views?|зрител|watching)/i);
+    if (m) return parseNumber(m[1], m[2]);
+    // Compact layout: "232K" / "1,2 тыс." without the word "views"; an age like "16h ago" does not match.
+    m = text.match(/(?:^|[\s▷•·|])(\d{1,3}(?:[.,]\d{1,3})?)\s*(K|M|B|тыс|млн|млрд)\.?(?=$|[\s•·|])/);
     return m ? parseNumber(m[1], m[2]) : null;
   }
 
   function parseAgeDays(text) {
-    const m = text.match(/(\d+)\s*(секунд|сек|минут|мин|час|дн|ден|недел|нед|месяц|мес|год|лет|second|sec|minute|min|hour|day|week|month|year|yr)/i);
-    if (!m) return null;
+    let m = text.match(/(\d+)\s*(секунд|сек|минут|мин|час|дн|ден|недел|нед|месяц|мес|год|лет|second|sec|minute|min|hour|day|week|month|year|yr)/i);
+    if (!m) {
+      // Compact layout: "16h ago", "6y ago", "5mo ago", "3 д назад", "2 г. назад"
+      m = text.match(/(\d+)\s*(mo|y|w|d|h|m|s|г|л|мес|нед|д|ч|мин|сек)\.?\s*(?:ago|назад)/i);
+      if (!m) return null;
+      const n = Number(m[1]);
+      const u = m[2].toLowerCase();
+      if (u === 'mo' || u === 'мес') return n * 30;
+      if (u === 'y' || u === 'г' || u === 'л') return n * 365;
+      if (u === 'w' || u === 'нед') return n * 7;
+      if (u === 'd' || u === 'д') return n;
+      if (u === 'h' || u === 'ч') return Math.round((n / 24) * 100) / 100;
+      return 0;
+    }
     const n = Number(m[1]);
     const u = m[2].toLowerCase();
     if (/^(сек|second|sec|мин|minute|min)/.test(u)) return 0;
@@ -317,8 +332,15 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
     if (!id) return null;
     let short = shortHref;
 
-    const titleEl = card.querySelector('#video-title, .yt-lockup-metadata-view-model__title, .yt-lockup-metadata-view-model-wiz__title, h3 a');
-    const title = ((titleEl && (titleEl.getAttribute('title') || titleEl.textContent)) || '').replace(/\s+/g, ' ').trim();
+    const titleEl = card.querySelector('#video-title, .yt-lockup-metadata-view-model__title, .yt-lockup-metadata-view-model-wiz__title, h3 a, a[href*="/watch?v="][title], h3');
+    let title = ((titleEl && (titleEl.getAttribute('title') || titleEl.textContent)) || '').replace(/\s+/g, ' ').trim();
+    if (!title) {
+      // Unknown layout: the longest text among the watch links is the title.
+      for (const a of card.querySelectorAll('a[href*="/watch?v="], a[href^="/shorts/"]')) {
+        const txt = (a.textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt.length > title.length && !/^\d+:\d{2}$/.test(txt)) title = txt;
+      }
+    }
 
     let channelName = '';
     let channelKey = '';
@@ -330,8 +352,15 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
       if (channelKey && channelName) break;
     }
     if (!channelName) {
-      const t = card.querySelector('ytd-channel-name #text, #channel-name #text, yt-content-metadata-view-model .yt-content-metadata-view-model__metadata-row, .yt-content-metadata-view-model-wiz__metadata-row');
-      if (t) channelName = (t.textContent || '').split('•')[0].replace(/\s+/g, ' ').trim();
+      const t = card.querySelector('ytd-channel-name #text, #channel-name #text, yt-content-metadata-view-model .yt-content-metadata-view-model__metadata-row, .yt-content-metadata-view-model-wiz__metadata-row, yt-content-metadata-view-model');
+      if (t) {
+        channelName = (t.textContent || '').replace(/\s+/g, ' ').trim()
+          .split(/[•·|]/)[0]
+          .replace(/\s*▷.*$/, '')
+          .replace(/\s+\d[\d.,]*\s*(K|M|B|тыс|млн|млрд)?\.?(\s|$).*$/, '')
+          .replace(/\s+\d+\s*(mo|y|w|d|h|m|s|г|л|мес|нед|д|ч|мин|сек)\.?\s*(ago|назад).*$/i, '')
+          .trim();
+      }
     }
 
     let meta = '';
@@ -347,7 +376,7 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
       else if (st === 'UPCOMING') upcoming = true;
       else if (st === 'SHORTS') short = true;
       const t = (b.textContent || '').trim();
-      const dm = t.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+      const dm = t.match(/(?:^|\s)(?:(\d+):)?(\d{1,2}):(\d{2})$/);
       if (dm) duration = (Number(dm[1]) || 0) * 3600 + Number(dm[2]) * 60 + Number(dm[3]);
       else if (/^(live|в эфире|прямой эфир)$/i.test(t)) live = true;
       else if (/^shorts$/i.test(t)) short = true;
@@ -472,6 +501,20 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
     schedule(0);
   }
 
+  // The thumbnail block of a card in any layout: known containers first, then the watch link that holds the image.
+  function findThumb(card) {
+    const known = card.querySelector('ytd-thumbnail, .yt-lockup-view-model__content-image, .yt-lockup-view-model-wiz__content-image, a#thumbnail');
+    if (known) return known;
+    const img = card.querySelector('img, yt-thumbnail-view-model, yt-image');
+    if (!img) return null;
+    const a = img.closest('a[href*="/watch?v="], a[href^="/shorts/"]');
+    if (!a) return null;
+    // climb while the parent holds nothing but this link (wrapper divs), to insert below the whole block
+    let el = a;
+    while (el.parentElement && el.parentElement !== card && el.parentElement.children.length === 1) el = el.parentElement;
+    return el;
+  }
+
   const BAR = [
     ['want', '👍 want', 'More like this. Counts as a finished video for the profile.'],
     ['meh', '😐 meh', 'Not for me. Counts as an abandoned video.'],
@@ -483,7 +526,7 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
     let bar = card.querySelector('.mytube-bar');
     if (!S.feedback) { if (bar) bar.remove(); return; }
     if (!bar) {
-      const thumb = card.querySelector('ytd-thumbnail, .yt-lockup-view-model__content-image, .yt-lockup-view-model-wiz__content-image, a#thumbnail');
+      const thumb = findThumb(card);
       if (!thumb || !thumb.parentElement) return;
       bar = document.createElement('div');
       bar.className = 'mytube-bar';
@@ -553,13 +596,14 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
     const page = pageType();
     const active = !SKIP_PATH.test(location.pathname) && !!S.pages[page];
     gateOn = gateReady(S, profile);
-    const counts = { scored: 0, hidden: 0, dimmed: 0 };
+    const counts = { scored: 0, hidden: 0, dimmed: 0, cards: 0, titled: 0, bars: 0 };
     for (const card of document.querySelectorAll(CARD_SEL)) {
       if (card.parentElement && card.parentElement.closest(CARD_SEL)) continue; // nested card
       if (card.closest('ytd-playlist-panel-renderer, ytd-watch-flexy #playlist')) continue;
       if (!active) { clearCard(card); continue; }
       const { id } = videoIdOf(card);
       if (!id) { clearCard(card); continue; }
+      counts.cards++;
       const sig = `${gen}|${page}|${id}|${watchedPctOf(card)}|${(profile.votes && profile.votes[id]) || ''}`;
       let hit = cache.get(card);
       if (!hit || hit.sig !== sig || hit.titleLen === 0) {
@@ -570,6 +614,8 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
       }
       const state = applyCard(card, hit.res, page, hit.c);
       counts.scored++;
+      if (hit.c.title) counts.titled++;
+      if (card.querySelector('.mytube-bar')) counts.bars++;
       if (state === 'hide') counts.hidden++;
       else if (state === 'dim') counts.dimmed++;
       const seenKey = navId + '|' + id;

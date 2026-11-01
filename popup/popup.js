@@ -71,7 +71,8 @@ async function refreshStatus() {
       text = 'Quality not applied on this tab yet.';
     }
     if (r && r.recs && r.recs.enabled) {
-      text += `\nCards scored: ${r.recs.scored}, hidden: ${r.recs.hidden}, dimmed: ${r.recs.dimmed}`;
+      text += `\nCards scored: ${r.recs.scored}, hidden: ${r.recs.hidden}, dimmed: ${r.recs.dimmed}` +
+        `\nParsed: ${r.recs.cards || 0} cards, ${r.recs.titled || 0} with title, ${r.recs.bars || 0} vote bars`;
     }
     if (r && r.sponsorblock && r.sponsorblock.videoID) {
       text += `\nSponsorBlock: segments ${r.sponsorblock.segments}, skipped ${r.sponsorblock.skipped}`;

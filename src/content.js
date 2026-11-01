@@ -332,11 +332,13 @@
     box.id = 'mytube-pick-box';
     const panel = document.createElement('div');
     panel.id = 'mytube-pick-panel';
-    panel.innerHTML =
-      '<div class="mt-head">MyTube: наведите курсор и кликните по элементу</div>' +
-      '<div class="mt-sub">Esc — отмена. После клика выберите, что именно скрыть.</div>' +
-      '<div class="mt-list"></div>' +
-      '<div class="mt-foot"><button data-act="again">Выбрать другой</button><button data-act="close">Закрыть</button></div>';
+    // Без innerHTML: на YouTube действует Trusted Types.
+    panel.append(
+      h('div', 'mt-head', 'MyTube: наведите курсор и кликните по элементу'),
+      h('div', 'mt-sub', 'Esc — отмена. После клика выберите, что именно скрыть.'),
+      h('div', 'mt-list'),
+      h('div', 'mt-foot', null, [h('button', '', 'Выбрать другой', null, { act: 'again' }), h('button', '', 'Закрыть', null, { act: 'close' })])
+    );
     document.documentElement.append(style, box, panel);
     picker = { style, box, panel, target: null, frozen: false, preview: null };
 
@@ -395,14 +397,11 @@
   function showCandidates(el) {
     const list = picker.panel.querySelector('.mt-list');
     const items = buildCandidates(el);
-    list.innerHTML = items.length
-      ? items
-          .map(
-            (it) =>
-              `<div class="mt-item" data-sel="${escapeAttr(it.sel)}"><span class="mt-sel">${escapeHtml(it.sel)}</span><span class="mt-count">× ${it.count}</span></div>`
-          )
-          .join('')
-      : '<div class="mt-sub">Не удалось построить селектор для этого элемента.</div>';
+    list.replaceChildren(
+      ...(items.length
+        ? items.map((it) => h('div', 'mt-item', null, [h('span', 'mt-sel', it.sel), h('span', 'mt-count', '× ' + it.count)], { sel: it.sel }))
+        : [h('div', 'mt-sub', 'Не удалось построить селектор для этого элемента.')])
+    );
   }
 
   function onPanelHover(e) {
@@ -430,7 +429,7 @@
       else {
         picker.frozen = false;
         clearPreview();
-        picker.panel.querySelector('.mt-list').innerHTML = '';
+        picker.panel.querySelector('.mt-list').replaceChildren();
       }
       return;
     }
@@ -452,10 +451,13 @@
     setTimeout(() => t.remove(), 3500);
   }
 
-  function escapeHtml(s) {
-    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
-  function escapeAttr(s) {
-    return escapeHtml(s);
+  // Маленький конструктор элементов: тег, класс, текст, дети, data-атрибуты.
+  function h(tag, cls, text, children, data) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    if (children) el.append(...children);
+    if (data) for (const [k, v] of Object.entries(data)) el.dataset[k] = v;
+    return el;
   }
 })();

@@ -458,9 +458,18 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
     fb.dataset.video = c.id || '';
   }
 
+  // Allow-list mode needs at least one source of positive signals, otherwise everything
+  // would be hidden on a fresh profile: interests, a boosted channel, or two channels you finish.
+  function gateReady(cfg, prof) {
+    if (cfg.interests && cfg.interests.length) return true;
+    if (Object.values(cfg.channels || {}).some((ch) => Number(ch.boost) > 0)) return true;
+    return Object.values((prof && prof.channels) || {}).filter((ch) => ch.affinity >= 60).length >= 2;
+  }
+  let gateOn = false;   // computed once per scan
+
   function applyCard(card, res, page, c) {
     const s = res.total;
-    const gate = S.onlyPositive && S.onlyPositive[page];
+    const gate = gateOn && S.onlyPositive && S.onlyPositive[page];
     let state = s < S.hideBelow ? 'hide' : s < S.dimBelow ? 'dim' : '';
     if (gate && s <= 0 && state !== 'hide') { state = 'hide'; if (!res.why.length) res.why.push('no positive reason'); }
     const shown = state === 'hide' && revealed ? 'dim' : state;
@@ -494,6 +503,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
     if (!S || !S.enabled) return;
     const page = pageType();
     const active = !SKIP_PATH.test(location.pathname) && !!S.pages[page];
+    gateOn = gateReady(S, profile);
     const counts = { scored: 0, hidden: 0, dimmed: 0 };
     for (const card of document.querySelectorAll(CARD_SEL)) {
       if (card.parentElement && card.parentElement.closest(CARD_SEL)) continue; // nested card
@@ -540,7 +550,9 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
       chip.addEventListener('click', () => { revealed = !revealed; log('reveal', { page: pageType(), hidden: stats.hidden, on: revealed }); gen++; scan(); });
       document.documentElement.appendChild(chip);
     }
-    chip.textContent = `MyTube: ${n} hidden · ${revealed ? 'hide' : 'show'}`;
+    const gated = gateOn && S.onlyPositive && S.onlyPositive[pageType()];
+    chip.textContent = `MyTube: ${n} hidden${gated ? ' (allow-list)' : ''} · ${revealed ? 'hide' : 'show'}`;
+    chip.title = gated ? 'Allow-list mode: only cards with a positive score are shown. Add interests or boost channels in options.' : '';
     chip.classList.toggle('on', revealed);
   }
 
@@ -712,7 +724,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
   }
 
   return {
-    setSettings, recordWatch, status, schedule, buildProfile, normalizeChannelInput, scoreWith, currentChannel, KEYS: MYTUBE_RECS_KEYS,
+    setSettings, recordWatch, status, schedule, buildProfile, normalizeChannelInput, scoreWith, currentChannel, gateReady, KEYS: MYTUBE_RECS_KEYS,
     // internals, for tests and console debugging
     _: { parseViews, parseAgeDays, tokens, cmp, extract, score, channelKeyFromHref },
   };

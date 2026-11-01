@@ -287,7 +287,7 @@ const MYTUBE_PREVIEW = (() => {
       const res = MYTUBE_RECS.scoreWith(r, c, 'home', profile);
       const s = res.total;
       let state = !r.enabled ? '' : s < r.hideBelow ? 'hide' : s < r.dimBelow ? 'dim' : '';
-      if (r.enabled && r.onlyPositive && r.onlyPositive.home && s <= 0) { state = 'hide'; if (!res.why.length) res.why.push('no positive reason'); }
+      if (r.enabled && r.onlyPositive && r.onlyPositive.home && s <= 0 && MYTUBE_RECS.gateReady(r, profile)) { state = 'hide'; if (!res.why.length) res.why.push('no positive reason'); }
       const el = card({ title: c.title, ch: c.channelName, dur: fmtDur(c.duration), badge: c.live ? 'LIVE' : '', badgeCls: 'live', meta: `${fmtViews(c.views)} · ${fmtAge(c.ageDays)}`, progress: c.watchedPct });
       el.classList.add('rc');
       if (state) el.classList.add('rc-' + state);

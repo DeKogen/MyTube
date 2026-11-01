@@ -13,13 +13,15 @@ After editing files: Reload on the extension card, then reload the YouTube tab.
 
 ## Sync between machines
 
-On the other machine clone the repo, load it unpacked, then register the pull task once:
+On the other machine clone the repo, load it unpacked, then run once:
 
 ```
-powershell -ExecutionPolicy Bypass -File tools\install-autopull.ps1
+powershell -ExecutionPolicy Bypass -File tools\install.ps1
 ```
 
-It runs `git pull` without a window at logon, on session unlock and once a day. If you want it instantly on every push, sync the folder with Syncthing or OneDrive instead and skip git on that machine. The extension re-reads `manifest.json` from disk every 15 minutes and reloads itself when the version changes, so bump `version` with every push. Open YouTube tabs need a refresh after that. `tools\uninstall-autopull.ps1` removes the task.
+It registers the `mytube://` protocol for the current user. The "Check for updates" button in options opens `mytube://pull`, which runs `git pull` through `tools\pull.vbs` and reloads the extension when the manifest version changes, so bump `version` with every push. Open YouTube tabs need a refresh after a reload.
+
+Optional: `-AutoPull` also registers a scheduled task that pulls at logon, on session unlock and once a day; the extension re-reads `manifest.json` every 15 minutes and reloads itself on a version change. `tools\uninstall.ps1` removes both.
 
 ## Layout
 
@@ -34,7 +36,7 @@ It runs `git pull` without a window at logon, on session unlock and once a day. 
 | `options/` | Options page: toggles, custom elements, quality rules, recommendations, SponsorBlock, export/import. |
 | `popup/` | Toolbar popup: on/off, pick element, current quality, channel boost. |
 | `icons/make-icons.py` | Icon generator (retro TV). `python icons/make-icons.py`, needs Pillow. |
-| `tools/` | Auto-pull scheduled task for a second machine. |
+| `tools/` | `mytube://` handler and optional pull task for a second machine. |
 
 ## Add a toggle
 

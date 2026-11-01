@@ -272,6 +272,63 @@ function bindSponsorBlock() {
   });
 }
 
+// ---------- updates ----------
+// Opens mytube://pull?t=<token>; tools/pull.vbs runs git pull and writes update-status.json
+// with the same token into the repo root, which the extension can read as its own resource.
+async function readOwn(path, asJson) {
+  try {
+    const res = await fetch(chrome.runtime.getURL(path), { cache: 'no-store' });
+    if (!res.ok) return null;
+    return asJson ? await res.json() : await res.text();
+  } catch (e) {
+    return null;
+  }
+}
+
+async function checkUpdates() {
+  const btn = $('update');
+  const msg = $('update-msg');
+  const log = $('update-log');
+  btn.disabled = true;
+  log.hidden = true;
+  msg.className = 'error';
+  msg.textContent = 'Pulling…';
+  const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  location.assign('mytube://pull?t=' + token);
+
+  const started = Date.now();
+  let status = null;
+  while (Date.now() - started < 60000) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const s = await readOwn('update-status.json', true);
+    if (s && s.token === token) { status = s; break; }
+  }
+  btn.disabled = false;
+  if (!status) {
+    msg.textContent = 'No response from the mytube:// handler. Run tools\\install.ps1 once on this machine.';
+    return;
+  }
+  const out = (await readOwn('update-status.txt', false)) || '';
+  if (out.trim()) { log.textContent = out.trim(); log.hidden = false; }
+  const m = await readOwn('manifest.json', true);
+  const current = chrome.runtime.getManifest().version;
+  if (status.code !== 0) {
+    msg.textContent = 'git pull failed.';
+  } else if (m && m.version && m.version !== current) {
+    msg.className = 'error ok';
+    msg.textContent = `Updated ${current} → ${m.version}, reloading…`;
+    setTimeout(() => chrome.runtime.reload(), 1500);
+  } else {
+    msg.className = 'error ok';
+    msg.textContent = `Up to date (${current}).`;
+  }
+}
+
+function bindUpdates() {
+  $('update-version').textContent = 'v' + chrome.runtime.getManifest().version;
+  $('update').addEventListener('click', checkUpdates);
+}
+
 function loadHistoryForProfile() {
   chrome.storage.local.get('history', (d) => {
     HISTORY = Array.isArray(d && d.history) ? d.history : [];
@@ -595,6 +652,7 @@ async function init() {
   bind();
   bindRecs();
   bindSponsorBlock();
+  bindUpdates();
   loadHistoryForProfile();
 }
 init();

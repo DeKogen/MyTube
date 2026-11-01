@@ -23,6 +23,14 @@
       <h2>General</h2>
       <label class="row"><input type="checkbox" id="enabled"><span><b>Extension enabled</b><small>Untick to see YouTube as is for a while.</small></span></label>
       <p class="muted">Hotkey <kbd>Alt+Shift+M</kbd> on a YouTube page starts the element picker. Change it at <code>vivaldi://extensions/shortcuts</code>.</p>
+      <h3>Updates</h3>
+      <div class="btns">
+        <button id="update">Check for updates</button>
+        <span class="muted" id="update-version"></span>
+      </div>
+      <div class="error" id="update-msg"></div>
+      <pre class="muted small" id="update-log" hidden></pre>
+      <p class="muted small">Runs <code>git pull</code> through the <code>mytube://</code> handler registered by <code>tools\install.ps1</code> and reloads the extension when the version changes. The browser asks once whether to open the handler.</p>
     </section>
 
     <div id="groups"></div>

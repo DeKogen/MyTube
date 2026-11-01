@@ -70,6 +70,8 @@ button.icon { padding: 4px 8px; }
 .profile td:first-child { font-family: inherit; color: var(--text); white-space: normal; }
 .profile td.num { text-align: right; white-space: nowrap; color: var(--muted); }
 .sb-cat select { width: 150px; }
+.btns .muted { align-self: center; }
+pre#update-log { background: #0f0f13; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; white-space: pre-wrap; max-height: 200px; overflow: auto; }
 .pages { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .pages label.row { padding: 4px 6px; }
 @media (max-width: 760px) { .profile { grid-template-columns: 1fr; } .ch-item { grid-template-columns: 1fr 90px auto; } }

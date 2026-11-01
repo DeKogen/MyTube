@@ -233,6 +233,45 @@ function renderProfile() {
     </div>`;
 }
 
+// ---------- SponsorBlock ----------
+const SB_CATS = [
+  ['sponsor', 'Спонсор', 'Платная реклама внутри видео.'],
+  ['selfpromo', 'Самореклама', 'Мерч, патреон, свои другие видео.'],
+  ['interaction', 'Просьбы подписаться', '«Ставьте лайк, подписывайтесь».'],
+  ['intro', 'Интро', 'Заставка, приветствие без содержания.'],
+  ['outro', 'Концовка', 'Титры, прощание.'],
+  ['preview', 'Превью / рекап', 'Нарезка того, что будет дальше, или пересказ прошлого.'],
+  ['music_offtopic', 'Не музыка', 'В музыкальных видео: всё, что не музыка.'],
+  ['filler', 'Филлер', 'Шутки и болтовня не по теме. Агрессивная категория.'],
+];
+const SB_MODES = [['skip', 'пропускать'], ['mute', 'глушить звук'], ['mark', 'только метка'], ['off', 'выключено']];
+
+function renderSponsorBlock() {
+  const s = S.sponsorblock;
+  $('sb-enabled').checked = s.enabled;
+  $('sb-markers').checked = s.showMarkers;
+  $('sb-toast').checked = s.toast;
+  $('sb-server').value = s.server;
+  $('sb-categories').innerHTML = SB_CATS.map(([id, label, hint]) => `<div class="inline sb-cat">
+      <select data-cat="${id}">${SB_MODES.map(([v, l]) => `<option value="${v}"${s.categories[id] === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <span><b>${esc(label)}</b> <small class="muted">${esc(hint)}</small></span>
+    </div>`).join('');
+}
+
+function bindSponsorBlock() {
+  const s = () => S.sponsorblock;
+  $('sb-enabled').addEventListener('change', (e) => { s().enabled = e.target.checked; save(); });
+  $('sb-markers').addEventListener('change', (e) => { s().showMarkers = e.target.checked; save(); });
+  $('sb-toast').addEventListener('change', (e) => { s().toast = e.target.checked; save(); });
+  $('sb-server').addEventListener('input', (e) => { const v = e.target.value.trim(); if (/^https:\/\/[^/\s]+/.test(v)) { s().server = v.replace(/\/+$/, ''); save(); } });
+  $('sb-categories').addEventListener('change', (e) => {
+    const c = e.target.dataset.cat;
+    if (!c) return;
+    s().categories[c] = e.target.value;
+    save();
+  });
+}
+
 function loadHistoryForProfile() {
   chrome.storage.local.get('history', (d) => {
     HISTORY = Array.isArray(d && d.history) ? d.history : [];
@@ -388,6 +427,7 @@ function renderAll() {
   renderRecsStatic();
   renderRecsRules();
   renderChannels();
+  renderSponsorBlock();
 }
 
 // ---------- события ----------
@@ -554,6 +594,7 @@ async function init() {
   renderAll();
   bind();
   bindRecs();
+  bindSponsorBlock();
   loadHistoryForProfile();
 }
 init();

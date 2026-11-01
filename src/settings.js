@@ -42,6 +42,23 @@ function mytubeDefaults() {
         ttlMinutes: 10,
       },
     },
+    sponsorblock: {
+      enabled: true,
+      server: 'https://sponsor.ajay.app',
+      showMarkers: true,
+      toast: true,
+      // Действие по категории: skip — пропускать, mute — глушить звук, mark — только метка на полосе, off — не запрашивать.
+      categories: {
+        sponsor: 'skip',
+        selfpromo: 'skip',
+        interaction: 'skip',
+        intro: 'mark',
+        outro: 'mark',
+        preview: 'mark',
+        music_offtopic: 'skip',
+        filler: 'off',
+      },
+    },
     recs: {
       enabled: true,
       hideBelow: -50,
@@ -144,6 +161,18 @@ function mytubeMerge(stored) {
       if (typeof q.probe.url === 'string' && q.probe.url.trim()) oq.probe.url = q.probe.url.trim();
       const ttl = Number(q.probe.ttlMinutes);
       if (ttl > 0) oq.probe.ttlMinutes = ttl;
+    }
+  }
+
+  const sb = stored.sponsorblock;
+  if (sb && typeof sb === 'object') {
+    const o = out.sponsorblock;
+    for (const k of ['enabled', 'showMarkers', 'toast']) if (typeof sb[k] === 'boolean') o[k] = sb[k];
+    if (typeof sb.server === 'string' && /^https:\/\/[^/\s]+/.test(sb.server.trim())) o.server = sb.server.trim().replace(/\/+$/, '');
+    if (sb.categories && typeof sb.categories === 'object') {
+      for (const k of Object.keys(o.categories)) {
+        if (['skip', 'mute', 'mark', 'off'].includes(sb.categories[k])) o.categories[k] = sb.categories[k];
+      }
     }
   }
 

@@ -25,6 +25,9 @@
       cfg = e.data.quality;
       lastKey = '';
       schedule(50);
+      sbSetConfig(e.data.sponsorblock);
+    } else if (e.data.type === 'sb') {
+      sbSetSegments(e.data.videoID, e.data.segments);
     } else if (e.data.type === 'speed') {
       speed = { mbps: e.data.mbps, at: Date.now() };
       lastKey = '';
@@ -282,4 +285,166 @@
   setInterval(() => flushWatch(), 30000);
   document.addEventListener('yt-navigate-start', () => flushWatch());
   window.addEventListener('pagehide', () => flushWatch(true));
+
+  // ---------- SponsorBlock ----------
+  // Сегменты приходят от content.js (type 'sb'). По timeupdate пропускаем или глушим,
+  // на полосе прогресса рисуем метки. Если после пропуска перемотать назад внутрь сегмента —
+  // он больше не пропускается до смены видео.
+  const SB_COLORS = {
+    sponsor: '#00d400', selfpromo: '#ffff00', interaction: '#cc00ff', intro: '#00ffff',
+    outro: '#0202ed', preview: '#008fd6', music_offtopic: '#ff9900', filler: '#7300ff',
+  };
+  const SB_LABELS = {
+    sponsor: 'спонсор', selfpromo: 'самореклама', interaction: 'просьба подписаться', intro: 'интро',
+    outro: 'концовка', preview: 'превью', music_offtopic: 'не музыка', filler: 'филлер',
+  };
+  const sb = { cfg: null, videoID: '', segments: [], skipped: new Set(), allowed: new Set(), mutedBy: null, count: 0, toastTimer: 0 };
+
+  const sbVideo = () => document.querySelector('#movie_player video.html5-main-video, video.html5-main-video');
+
+  function sbSetConfig(c) {
+    sb.cfg = c || null;
+    if (!sb.cfg || !sb.cfg.enabled) sbSetSegments('', []);
+    else { sbAttach(); sbMarkers(); }
+  }
+
+  function sbSetSegments(videoID, segments) {
+    sb.videoID = videoID;
+    sb.segments = Array.isArray(segments) ? segments : [];
+    sb.skipped = new Set();
+    sb.allowed = new Set();
+    sb.count = 0;
+    sbUnmute();
+    sbAttach();
+    sbMarkers();
+    sbReport();
+  }
+
+  function sbMode(s) {
+    const m = sb.cfg && sb.cfg.categories ? sb.cfg.categories[s.category] : 'off';
+    if (m === 'skip' && s.action === 'mute') return 'mute';
+    return m || 'off';
+  }
+
+  function sbAttach() {
+    const v = sbVideo();
+    if (!v || v.__mytubeSb) return;
+    v.__mytubeSb = true;
+    v.addEventListener('timeupdate', sbTick);
+    v.addEventListener('seeking', sbSeek);
+    v.addEventListener('durationchange', sbMarkers);
+  }
+
+  function sbActive() {
+    return !!(sb.cfg && sb.cfg.enabled && sb.segments.length && sb.videoID && sb.videoID === currentVideoId());
+  }
+
+  function sbTick(e) {
+    if (!sbActive()) { sbUnmute(); return; }
+    const v = e.target;
+    const t = v.currentTime;
+    let mute = false;
+    for (const s of sb.segments) {
+      if (t < s.start || t >= s.end) continue;
+      const mode = sbMode(s);
+      if (mode === 'skip') {
+        if (sb.allowed.has(s.uuid) || s.end - t < 0.25) continue;
+        v.currentTime = s.end;
+        sb.skipped.add(s.uuid);
+        sb.count++;
+        sbToast(s);
+        sbReport();
+        return;
+      }
+      if (mode === 'mute') mute = true;
+    }
+    if (mute && !sb.mutedBy) { sb.mutedBy = { was: v.muted }; v.muted = true; }
+    else if (!mute && sb.mutedBy) sbUnmute();
+  }
+
+  function sbUnmute() {
+    if (!sb.mutedBy) return;
+    const v = sbVideo();
+    if (v) v.muted = sb.mutedBy.was;
+    sb.mutedBy = null;
+  }
+
+  function sbSeek(e) {
+    if (!sbActive()) return;
+    const t = e.target.currentTime;
+    for (const s of sb.segments) {
+      if (t >= s.start && t < s.end && sb.skipped.has(s.uuid)) sb.allowed.add(s.uuid);
+    }
+  }
+
+  function sbToast(s) {
+    if (!sb.cfg.toast) return;
+    const host = document.getElementById('movie_player');
+    if (!host) return;
+    let el = document.getElementById('mytube-sb-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'mytube-sb-toast';
+      el.style.cssText = 'position:absolute;left:12px;bottom:60px;z-index:60;background:rgba(20,20,20,.9);color:#eee;' +
+        'font:13px/1.3 Roboto,Arial,sans-serif;padding:8px 12px;border-radius:6px;display:flex;gap:10px;align-items:center;' +
+        'box-shadow:0 2px 10px rgba(0,0,0,.5);transition:opacity .3s';
+      host.appendChild(el);
+    }
+    el.innerHTML = '';
+    el.append(`Пропущено: ${SB_LABELS[s.category] || s.category}`);
+    const back = document.createElement('button');
+    back.textContent = 'Вернуть';
+    back.style.cssText = 'background:#444;color:#fff;border:0;border-radius:4px;padding:4px 8px;cursor:pointer;font:inherit';
+    back.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const v = sbVideo();
+      sb.allowed.add(s.uuid);
+      if (v) v.currentTime = s.start;
+      el.remove();
+    });
+    el.appendChild(back);
+    el.style.opacity = '1';
+    clearTimeout(sb.toastTimer);
+    sb.toastTimer = setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 350); }, 4000);
+  }
+
+  function sbMarkers() {
+    const bar = document.querySelector('#movie_player .ytp-progress-bar');
+    let box = document.getElementById('mytube-sb-markers');
+    const show = sbActive() && sb.cfg.showMarkers;
+    if (!show) { if (box) box.remove(); return; }
+    if (!bar) return;
+    const v = sbVideo();
+    const dur = (v && v.duration) || (sb.segments[0] && sb.segments[0].duration) || 0;
+    if (!dur) return;
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'mytube-sb-markers';
+      box.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:40';
+    }
+    if (box.parentElement !== bar) bar.appendChild(box);
+    box.innerHTML = '';
+    for (const s of sb.segments) {
+      if (sbMode(s) === 'off') continue;
+      const m = document.createElement('div');
+      const left = Math.max(0, Math.min(100, (s.start / dur) * 100));
+      const width = Math.max(0.2, Math.min(100 - left, ((s.end - s.start) / dur) * 100));
+      m.style.cssText = `position:absolute;top:0;height:100%;left:${left}%;width:${width}%;background:${SB_COLORS[s.category] || '#fff'};opacity:.7`;
+      m.title = SB_LABELS[s.category] || s.category;
+      box.appendChild(m);
+    }
+  }
+
+  function sbReport() {
+    window.postMessage({
+      source: 'mytube-player', type: 'sb-info',
+      info: { videoID: sb.videoID, segments: sb.segments.filter((s) => sbMode(s) !== 'off').length, skipped: sb.count },
+    }, '*');
+  }
+
+  document.addEventListener('yt-navigate-finish', () => {
+    sbUnmute();
+    let n = 0;
+    const t = setInterval(() => { sbAttach(); sbMarkers(); if (++n > 20) clearInterval(t); }, 500);
+  });
 })();

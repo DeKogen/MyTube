@@ -50,15 +50,46 @@
   function pushToPlayer() {
     if (!S) return;
     window.postMessage(
-      { source: 'mytube', type: 'settings', quality: S.enabled ? S.quality : { enabled: false } },
+      {
+        source: 'mytube', type: 'settings',
+        quality: S.enabled ? S.quality : { enabled: false },
+        sponsorblock: S.enabled ? S.sponsorblock : { enabled: false },
+      },
       '*'
     );
+  }
+
+  // ---------- SponsorBlock ----------
+  let sbRequested = '';   // videoID + категории, для которых уже запрошены сегменты
+  let lastSb = null;      // последняя сводка от player.js для popup
+
+  async function syncSponsorBlock() {
+    if (!S || !S.enabled || !S.sponsorblock.enabled || !location.pathname.startsWith('/watch')) return;
+    const videoID = new URLSearchParams(location.search).get('v') || '';
+    if (!videoID) return;
+    const cats = Object.entries(S.sponsorblock.categories).filter(([, m]) => m !== 'off').map(([c]) => c).join(',');
+    const key = videoID + '|' + cats;
+    if (key === sbRequested) return;
+    sbRequested = key;
+    try {
+      const r = await chrome.runtime.sendMessage({ type: 'sb', videoID, cfg: S.sponsorblock });
+      if (r && Array.isArray(r.segments)) {
+        window.postMessage({ source: 'mytube', type: 'sb', videoID, segments: r.segments }, '*');
+      } else {
+        sbRequested = '';
+      }
+    } catch (err) {
+      sbRequested = '';
+    }
   }
 
   window.addEventListener('message', async (e) => {
     if (e.source !== window || !e.data || e.data.source !== 'mytube-player') return;
     if (e.data.type === 'ready') {
       pushToPlayer();
+      syncSponsorBlock();
+    } else if (e.data.type === 'sb-info') {
+      lastSb = e.data.info;
     } else if (e.data.type === 'need-speed') {
       if (!S) return;
       try {
@@ -189,7 +220,7 @@
       startPicker();
       reply({ ok: true });
     } else if (msg.type === 'status') {
-      reply({ enabled: !!(S && S.enabled), quality: lastQuality, recs: MYTUBE_RECS.status() });
+      reply({ enabled: !!(S && S.enabled), quality: lastQuality, recs: MYTUBE_RECS.status(), sponsorblock: lastSb });
     }
     return false;
   });
@@ -201,6 +232,7 @@
     pushToPlayer();
     setupFilters();
     MYTUBE_RECS.setSettings(S.recs, S.enabled);
+    syncSponsorBlock();
   });
 
   mytubeLoad().then((s) => {
@@ -210,10 +242,12 @@
     runActions();
     setupFilters();
     MYTUBE_RECS.setSettings(S.recs, S.enabled);
+    syncSponsorBlock();
   });
   document.addEventListener('yt-navigate-finish', () => {
     runActions();
     scheduleFilters();
+    syncSponsorBlock();
   });
 
   // ---------- режим «выбрать элемент» ----------

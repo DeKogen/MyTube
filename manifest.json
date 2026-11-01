@@ -5,7 +5,7 @@
   "description": "Личный YouTube: прячет всё лишнее и сам выставляет качество по правилам.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "permissions": ["storage"],
-  "host_permissions": ["https://www.youtube.com/*", "https://speed.cloudflare.com/*"],
+  "host_permissions": ["https://www.youtube.com/*", "https://speed.cloudflare.com/*", "https://sponsor.ajay.app/*"],
   "background": { "service_worker": "src/background.js" },
   "action": { "default_popup": "popup/popup.html", "default_title": "MyTube" },
   "options_ui": { "page": "options/options.html", "open_in_tab": true },

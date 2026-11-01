@@ -73,6 +73,9 @@ async function refreshStatus() {
     if (r && r.recs && r.recs.enabled) {
       text += `\nКарточек оценено: ${r.recs.scored}, скрыто: ${r.recs.hidden}, затемнено: ${r.recs.dimmed}`;
     }
+    if (r && r.sponsorblock && r.sponsorblock.videoID) {
+      text += `\nSponsorBlock: сегментов ${r.sponsorblock.segments}, пропущено ${r.sponsorblock.skipped}`;
+    }
     $('status').textContent = text;
 
     const ch = r && r.recs && r.recs.channel;

@@ -13,6 +13,7 @@
     <a href="#custom">Свои элементы</a>
     <a href="#quality">Качество</a>
     <a href="#recs">Рекомендации</a>
+    <a href="#sb">SponsorBlock</a>
     <a href="#io">Экспорт / импорт</a>
     <div class="saved" id="saved"></div>
   </nav>
@@ -104,6 +105,18 @@
         <summary>Какие ключи доступны в условиях</summary>
         <table id="r-keys-table"></table>
       </details>
+    </section>
+
+    <section id="sb">
+      <h2>SponsorBlock</h2>
+      <p class="muted">Сегменты берутся из базы <a href="https://sponsor.ajay.app" target="_blank" rel="noopener">SponsorBlock</a>. Запрос идёт по первым символам хэша ID видео, сервер не узнаёт, что именно вы смотрите. Голосовать и отправлять сегменты отсюда нельзя.</p>
+      <label class="row"><input type="checkbox" id="sb-enabled"><span><b>Включить SponsorBlock</b></span></label>
+      <label class="row"><input type="checkbox" id="sb-markers"><span><b>Показывать сегменты на полосе прогресса</b></span></label>
+      <label class="row"><input type="checkbox" id="sb-toast"><span><b>Показывать «Пропущено» с кнопкой «Вернуть»</b></span></label>
+      <h3>Категории</h3>
+      <div id="sb-categories"></div>
+      <div class="inline"><label>Сервер</label><input id="sb-server" size="40"></div>
+      <p class="muted small">Другой домен нужно добавить в <code>host_permissions</code> в manifest.json.</p>
     </section>
 
     <section id="io">

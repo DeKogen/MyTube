@@ -1,18 +1,16 @@
-// Умные рекомендации. Каждая карточка видео получает баллы: складываются все
-// сработавшие правила (settings.recs.rules) и бонус канала (settings.recs.channels).
-// Что ниже порога — затемняется или прячется, по желанию ленты сортируются по баллам.
+// Recommendations. Every video card gets a score: channel boost plus every matching rule
+// (settings.recs.rules, additive). Below the thresholds a card is dimmed or hidden;
+// feeds can optionally be sorted by score.
 //
-// «Умная» часть — локальный профиль по истории просмотров: player.js считает, сколько
-// секунд реально просмотрено, content.js передаёт это сюда, а здесь из истории
-// строятся показатели канала (affinity, completion) и ключевые слова заголовков.
-// Всё хранится только в chrome.storage.local, наружу ничего не уходит.
+// The profile is built locally from watch history: player.js reports seconds actually
+// watched, content.js forwards them here, and channel affinity/completion and title
+// keywords are derived. Everything stays in chrome.storage.local.
 //
-// Файл подключается и как content script, и на странице настроек (для профиля),
-// поэтому на верхнем уровне ничего не делает.
+// Loaded both as a content script and on the options page, so nothing runs at top level.
 
 const MYTUBE_RECS_STR_OPS = ['contains', '!contains', '~'];
 
-// Ключи условий: k — имя, t — тип (number | bool | string | enum), l — подпись.
+// Condition keys: k — name, t — type (number | bool | string | enum), l — label.
 const MYTUBE_RECS_KEYS = [
   { k: 'page', t: 'enum', l: 'Страница', values: ['home', 'subs', 'search', 'related', 'channel', 'other'] },
   { k: 'title', t: 'string', l: 'Заголовок видео' },
@@ -39,8 +37,8 @@ const MYTUBE_RECS = (() => {
   const CARD_SEL = 'ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model';
   const SKIP_PATH = /^\/(feed\/(history|library|playlists|you|downloads)|playlist)/;
   const HISTORY_MAX = 3000;
-  const HALF_LIFE_DAYS = 90;      // вес записи истории падает вдвое за 90 дней
-  const TERM_MIN_WEIGHT = 1.5;    // слово попадает в профиль, если встретилось >= 2 раз (с учётом веса)
+  const HALF_LIFE_DAYS = 90;      // history entry weight halves every 90 days
+  const TERM_MIN_WEIGHT = 1.5;    // a term enters the profile after ~2 weighted occurrences
   const MULT = { 'тыс': 1e3, 'k': 1e3, 'млн': 1e6, 'm': 1e6, 'млрд': 1e9, 'b': 1e9 };
   const STOP = new Set(('это этот этой этого какой какая какое когда почему зачем самый самая самое очень просто будет быть есть ' +
     'также только можно нужно видео часть новый новая новое лучший лучшие лучшая против после перед между через ' +
@@ -73,7 +71,7 @@ const MYTUBE_RECS = (() => {
   let stats = { scored: 0, hidden: 0, dimmed: 0 };
   let historyLoaded = false;
 
-  // ---------- утилиты ----------
+  // ---------- helpers ----------
   function channelKeyFromHref(href) {
     if (!href) return '';
     let m = href.match(/\/(@[^/?#]+)/);
@@ -89,7 +87,7 @@ const MYTUBE_RECS = (() => {
     return name ? 'name:' + name.trim().toLowerCase() : '';
   }
 
-  // Нормализует то, что ввёл пользователь: «@handle», «UC…», ссылку или название.
+  // Normalises user input: @handle, UC… id, channel URL or plain name.
   function normalizeChannelInput(text) {
     const t = String(text || '').trim();
     if (!t) return null;
@@ -179,7 +177,7 @@ const MYTUBE_RECS = (() => {
     }
   }
 
-  // ---------- профиль из истории ----------
+  // ---------- profile from history ----------
   function buildProfile(hist) {
     const now = Date.now();
     const channels = {};
@@ -250,7 +248,7 @@ const MYTUBE_RECS = (() => {
     }
   }
 
-  // ---------- разбор карточки ----------
+  // ---------- card parsing ----------
   function pageType() {
     const p = location.pathname;
     if (p === '/') return 'home';
@@ -337,7 +335,7 @@ const MYTUBE_RECS = (() => {
     };
   }
 
-  // ---------- оценка ----------
+  // ---------- scoring ----------
   function score(c, page) {
     const prof = channelProfile(c.channelKey, c.channelName);
     let hits = 0;
@@ -421,7 +419,7 @@ const MYTUBE_RECS = (() => {
     const active = !SKIP_PATH.test(location.pathname) && !!S.pages[page];
     const counts = { scored: 0, hidden: 0, dimmed: 0 };
     for (const card of document.querySelectorAll(CARD_SEL)) {
-      if (card.parentElement && card.parentElement.closest(CARD_SEL)) continue; // вложенная карточка
+      if (card.parentElement && card.parentElement.closest(CARD_SEL)) continue; // nested card
       if (card.closest('ytd-playlist-panel-renderer, ytd-watch-flexy #playlist')) continue;
       if (!active) { clearCard(card); continue; }
       const { id } = videoIdOf(card);
@@ -478,7 +476,7 @@ const MYTUBE_RECS = (() => {
     document.removeEventListener('yt-navigate-finish', onNavigate);
   }
 
-  // ---------- история просмотров ----------
+  // ---------- watch history ----------
   function loadHistory() {
     if (historyLoaded) return;
     historyLoaded = true;
@@ -500,7 +498,7 @@ const MYTUBE_RECS = (() => {
     saveTimer = setTimeout(() => chrome.storage.local.set({ history }), 2000);
   }
 
-  // Канал текущего видео на странице просмотра (ключ + имя), если открыто именно оно.
+  // Channel of the current watch page (key + name), if that video is open.
   function currentChannel(videoId) {
     if (!location.pathname.startsWith('/watch')) return null;
     if (videoId && new URLSearchParams(location.search).get('v') !== videoId) return null;
@@ -517,7 +515,7 @@ const MYTUBE_RECS = (() => {
     return { key: key || nameKey(name), name };
   }
 
-  // rec: { id, title, author, duration, watched } — watched = секунды с прошлого отчёта.
+  // rec: { id, title, author, duration, watched } — watched = seconds since the last report.
   function recordWatch(rec) {
     if (!S || !S.learn || !S.learn.enabled) return;
     if (!rec || !rec.id || !(Number(rec.watched) > 0)) return;
@@ -539,7 +537,7 @@ const MYTUBE_RECS = (() => {
     profileTimer = setTimeout(() => { rebuildProfile(); schedule(); }, 1000);
   }
 
-  // ---------- публичный API ----------
+  // ---------- public API ----------
   function setSettings(recs, globallyEnabled) {
     S = recs;
     indexChannels();
@@ -574,7 +572,7 @@ const MYTUBE_RECS = (() => {
 
   return {
     setSettings, recordWatch, status, schedule, buildProfile, normalizeChannelInput, KEYS: MYTUBE_RECS_KEYS,
-    // внутренние функции — для проверок и отладки в консоли
+    // internals, for tests and console debugging
     _: { parseViews, parseAgeDays, tokens, cmp, extract, score, channelKeyFromHref },
   };
 })();

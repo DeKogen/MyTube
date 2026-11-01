@@ -1,13 +1,12 @@
-// Реестр переключателей MyTube.
-// Добавить новый элемент = добавить объект в MYTUBE_REGISTRY.
-//   id       — уникальный ключ (хранится в настройках)
-//   group    — раздел из MYTUBE_GROUPS
-//   label    — подпись в настройках
-//   hint     — пояснение (необязательно)
-//   css      — селектор(ы), которые прячем через display:none
-//   action   — поведение, которое реализует content.js (вместо css или вместе с ним)
-//   requires — работает только если включены эти переключатели
-//   def      — включено ли по умолчанию («чистый» набор)
+// Toggle registry. New item = new object in MYTUBE_REGISTRY.
+//   id       — unique key (stored in settings)
+//   group    — section from MYTUBE_GROUPS
+//   label    — label in options
+//   hint     — optional explanation
+//   css      — selector(s) hidden via display:none
+//   action   — behaviour implemented in content.js (instead of or along with css)
+//   requires — active only when these toggles are on
+//   def      — on by default (the "clean" set)
 
 const MYTUBE_GROUPS = [
   { id: 'home',     title: 'Главная и ленты' },
@@ -21,7 +20,7 @@ const MYTUBE_GROUPS = [
 ];
 
 const MYTUBE_REGISTRY = [
-  // ---------- Главная и ленты ----------
+  // ---------- Home and feeds ----------
   { id: 'home-redirect', group: 'home', def: true, action: 'redirectHome',
     label: 'Вместо главной открывать «Подписки»',
     hint: 'Переход на youtube.com сразу ведёт в ленту подписок.' },
@@ -37,13 +36,12 @@ const MYTUBE_REGISTRY = [
   { id: 'feed-posts', group: 'home', def: true,
     label: 'Посты сообщества в лентах',
     css: 'ytd-rich-item-renderer:has(ytd-post-renderer), ytd-backstage-post-thread-renderer' },
-  // Фильтры по тексту бейджей: content.js помечает карточку атрибутом data-mytube-<id>,
-  // а css его прячет. words — подстроки (без учёта регистра), pattern — регулярное выражение;
-  // ищутся в бейджах и строке метаданных карточки.
+  // Badge-text filters: content.js marks the card with data-mytube-<id>, css hides it.
+  // words — case-insensitive substrings, pattern — regex; matched against badges and metadata.
   { id: 'upcoming', group: 'home', def: true,
     label: 'Премьеры и запланированные трансляции в лентах',
     hint: 'Карточки «Премьера …», «Запланировано на …», «Напомнить».',
-    // regex вместо words: «Премьера состоялась …» и «Premiered …» у уже вышедших видео не трогаем
+    // regex instead of words: leave "Премьера состоялась …" / "Premiered …" on released videos alone
     pattern: 'премьера(?!\\s+(состоялась|прошла))|запланирован|напомнить|premiere(?!d)|scheduled|upcoming|notify me|set reminder',
     css: '[data-mytube-upcoming], ytd-rich-item-renderer:has(ytd-thumbnail-overlay-time-status-renderer[overlay-style="UPCOMING"]), ytd-video-renderer:has(ytd-thumbnail-overlay-time-status-renderer[overlay-style="UPCOMING"]), ytd-grid-video-renderer:has(ytd-thumbnail-overlay-time-status-renderer[overlay-style="UPCOMING"])' },
   { id: 'live-items', group: 'home', def: false,
@@ -72,7 +70,7 @@ const MYTUBE_REGISTRY = [
     label: 'Открывать Shorts как обычное видео',
     hint: '/shorts/ID превращается в /watch?v=ID с нормальным плеером.' },
 
-  // ---------- Страница видео ----------
+  // ---------- Watch page ----------
   { id: 'related', group: 'watch', def: true,
     label: 'Рекомендации справа от видео',
     css: 'ytd-watch-flexy #related, ytd-watch-next-secondary-results-renderer' },
@@ -112,7 +110,7 @@ const MYTUBE_REGISTRY = [
     label: 'Теги игр и тем в описании',
     css: 'ytd-rich-metadata-row-renderer' },
 
-  // ---------- Плеер ----------
+  // ---------- Player ----------
   { id: 'watermark', group: 'player', def: true,
     label: 'Логотип канала в углу плеера',
     css: '.ytp-watermark' },
@@ -135,7 +133,7 @@ const MYTUBE_REGISTRY = [
     label: 'Кнопка мини-плеера',
     css: '.ytp-miniplayer-button' },
 
-  // ---------- Комментарии ----------
+  // ---------- Comments ----------
   { id: 'comments', group: 'comments', def: true,
     label: 'Комментарии целиком',
     css: 'ytd-comments#comments' },
@@ -158,7 +156,7 @@ const MYTUBE_REGISTRY = [
     label: 'Бейджи автора и «сердечки»',
     css: '#comments #creator-heart, ytd-author-comment-badge-renderer, #comments #author-comment-badge' },
 
-  // ---------- Шапка и левое меню ----------
+  // ---------- Header and guide ----------
   { id: 'voice', group: 'header', def: true,
     label: 'Кнопка голосового поиска',
     css: '#voice-search-button' },
@@ -178,7 +176,7 @@ const MYTUBE_REGISTRY = [
     label: 'Левое меню полностью',
     css: 'tp-yt-app-drawer#guide, ytd-mini-guide-renderer, #guide-button.ytd-masthead' },
 
-  // ---------- Промо ----------
+  // ---------- Promo ----------
   { id: 'promo', group: 'promo', def: true,
     label: 'Баннеры и предложения Premium',
     css: 'ytd-mealbar-promo-renderer, yt-mealbar-promo-renderer, ytd-statement-banner-renderer, ytd-banner-promo-renderer, ytd-primetime-promo-renderer, tp-yt-paper-dialog:has(yt-upsell-dialog-renderer)' },
@@ -189,7 +187,7 @@ const MYTUBE_REGISTRY = [
     label: 'Опросы и просьбы оценить',
     css: 'ytd-survey-renderer, ytd-inline-survey-renderer, yt-survey-renderer' },
 
-  // ---------- Карточки видео ----------
+  // ---------- Video cards ----------
   { id: 'hover-preview', group: 'thumbs', def: true,
     label: 'Автопревью при наведении на карточку',
     css: 'ytd-video-preview, #video-preview, ytd-moving-thumbnail-renderer, #mouseover-overlay' },

@@ -1,5 +1,5 @@
-// Общие функции настроек: значения по умолчанию, слияние, загрузка, сохранение.
-// Используется в content.js, options, popup и background (через importScripts).
+// Shared settings helpers: defaults, merge, load, save.
+// Used by content.js, options, popup and background (via importScripts).
 
 const MYTUBE_SETTINGS_VERSION = 3;
 const MYTUBE_OPS = ['<', '<=', '>', '>=', '=', '!='];
@@ -47,7 +47,7 @@ function mytubeDefaults() {
       server: 'https://sponsor.ajay.app',
       showMarkers: true,
       toast: true,
-      // Действие по категории: skip — пропускать, mute — глушить звук, mark — только метка на полосе, off — не запрашивать.
+      // Per-category action: skip, mute, mark (progress bar only), off (not requested).
       categories: {
         sponsor: 'skip',
         selfpromo: 'skip',
@@ -100,8 +100,8 @@ function mytubeDefaults() {
 
 const MYTUBE_RECS_OPS_ALL = MYTUBE_OPS.concat(['contains', '!contains', '~']);
 
-// Накладывает сохранённые/импортированные настройки на значения по умолчанию.
-// Неизвестное отбрасывается, новые переключатели получают свои def.
+// Overlays stored/imported settings onto defaults. Unknown fields are dropped,
+// new toggles get their def.
 function mytubeMerge(stored) {
   const out = mytubeDefaults();
   if (!stored || typeof stored !== 'object') return out;
@@ -132,8 +132,8 @@ function mytubeMerge(stored) {
     if (typeof q.fallback === 'string' && q.fallback) oq.fallback = q.fallback;
     if (typeof q.reapplyOnResize === 'boolean') oq.reapplyOnResize = q.reapplyOnResize;
     if (typeof q.respectManual === 'boolean') oq.respectManual = q.respectManual;
-    // Миграция с версии < 3: старый стандартный набор опирался на ненадёжный downlink
-    // и занижал качество. Если правила не трогали руками — заменяем на новые стандартные.
+    // Migration from version < 3: the old default set relied on the unreliable downlink
+    // and lowered quality. If the rules were never edited, replace them with the new defaults.
     const legacyNames = ['Экономия трафика в браузере', 'Медленная сеть (< 1.5 Мбит/с)', 'Средняя сеть (< 4 Мбит/с)',
       'Полный экран — под разрешение экрана', 'Маленький плеер (< 450 px)', 'Пример: по замеренной скорости (нужен замер)'];
     const untouched = Array.isArray(q.rules) && q.rules.length === legacyNames.length &&

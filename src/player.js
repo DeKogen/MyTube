@@ -1,5 +1,5 @@
-// Работает в контексте страницы (world: MAIN) — имеет доступ к API плеера YouTube.
-// Получает правила качества от content.js через postMessage и применяет их.
+// Runs in the page context (world: MAIN) with access to the YouTube player API.
+// Receives settings from content.js via postMessage: quality rules, SponsorBlock, watch tracking.
 
 (() => {
   if (window.__mytubePlayerLoaded) return;
@@ -15,7 +15,7 @@
   let speedRequested = 0;
   let lastKey = '';
   let retries = 0;
-  let manualVideo = '';           // видео, для которого качество выбрали вручную в меню плеера
+  let manualVideo = '';           // video whose quality was picked manually in the player menu
   let resizeTimer = 0;
   let applyTimer = 0;
 
@@ -52,7 +52,7 @@
     const rect = p.getBoundingClientRect();
     const c = navigator.connection || {};
     let vd = {};
-    try { vd = p.getVideoData() || {}; } catch (e) { /* нет данных */ }
+    try { vd = p.getVideoData() || {}; } catch (e) { /* no data */ }
     return {
       playerWidth: Math.round(rect.width),
       playerHeight: Math.round(rect.height),
@@ -96,7 +96,7 @@
     }
   }
 
-  // Выбирает уровень из доступных под целевое значение.
+  // Picks an available level for the target.
   function pick(target, c, avail) {
     if (!avail.length) return null;
     if (target === 'auto') return 'auto';
@@ -183,9 +183,9 @@
       p.addEventListener('onStateChange', (state) => {
         if (state === 1 || state === 3) schedule(200);
       });
-    } catch (e) { /* старый API */ }
+    } catch (e) { /* old API */ }
     try {
-      // Если YouTube сам сбросил качество — пробуем вернуть, но не бесконечно.
+      // If YouTube resets the quality, re-apply a few times, not forever.
       p.addEventListener('onPlaybackQualityChange', (q) => {
         const applied = lastKey.split('|')[1];
         if (!applied || applied === 'auto' || q === applied) return;
@@ -194,7 +194,7 @@
           schedule(800);
         }
       });
-    } catch (e) { /* старый API */ }
+    } catch (e) { /* old API */ }
     return true;
   }
 
@@ -209,7 +209,7 @@
     setTimeout(apply, 4000);
   }
 
-  // Ручной выбор в меню плеера (шестерёнка → Качество): до смены видео правила не вмешиваются.
+  // Manual pick in the player menu (gear → Quality): rules stay out until the video changes.
   document.addEventListener('click', (e) => {
     const item = e.target && e.target.closest && e.target.closest('.ytp-quality-menu .ytp-menuitem');
     if (!item) return;
@@ -233,9 +233,9 @@
   });
   document.addEventListener('fullscreenchange', () => schedule(300));
 
-  // ---------- учёт просмотра для рекомендаций ----------
-  // Раз в секунду смотрим, идёт ли воспроизведение, и копим реально просмотренные секунды
-  // (перемотка не считается). Раз в 30 с и при уходе со страницы отдаём накопленное content.js.
+  // ---------- watch tracking for recommendations ----------
+  // Once a second, accumulate seconds actually played (seeking does not count).
+  // Flush to content.js every 30 s and on page unload.
   let track = { id: '', lastT: null, acc: 0, title: '', author: '', duration: 0 };
 
   function flushWatch(sync) {
@@ -257,7 +257,7 @@
       return;
     }
     let vd = {};
-    try { vd = p.getVideoData() || {}; } catch (e) { /* нет данных */ }
+    try { vd = p.getVideoData() || {}; } catch (e) { /* no data */ }
     const id = vd.video_id || '';
     if (id !== track.id) {
       flushWatch();
@@ -266,10 +266,10 @@
     if (!id) return;
     if (!track.title && vd.title) track.title = vd.title;
     if (!track.author && vd.author) track.author = vd.author;
-    try { const d = p.getDuration(); if (d > 0 && d < 1e7) track.duration = Math.round(d); } catch (e) { /* нет данных */ }
+    try { const d = p.getDuration(); if (d > 0 && d < 1e7) track.duration = Math.round(d); } catch (e) { /* no data */ }
     let state = -1;
     let t = null;
-    try { state = p.getPlayerState(); t = p.getCurrentTime(); } catch (e) { /* нет данных */ }
+    try { state = p.getPlayerState(); t = p.getCurrentTime(); } catch (e) { /* no data */ }
     if (state === 1 && typeof t === 'number') {
       if (track.lastT !== null) {
         const dt = t - track.lastT;
@@ -287,9 +287,8 @@
   window.addEventListener('pagehide', () => flushWatch(true));
 
   // ---------- SponsorBlock ----------
-  // Сегменты приходят от content.js (type 'sb'). По timeupdate пропускаем или глушим,
-  // на полосе прогресса рисуем метки. Если после пропуска перемотать назад внутрь сегмента —
-  // он больше не пропускается до смены видео.
+  // Segments arrive from content.js (type 'sb'). On timeupdate: skip or mute, draw markers on
+  // the progress bar. Seeking back into a skipped segment disables it until the video changes.
   const SB_COLORS = {
     sponsor: '#00d400', selfpromo: '#ffff00', interaction: '#cc00ff', intro: '#00ffff',
     outro: '#0202ed', preview: '#008fd6', music_offtopic: '#ff9900', filler: '#7300ff',

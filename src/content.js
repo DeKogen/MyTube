@@ -1,6 +1,5 @@
-// Content script (изолированный мир): прячет элементы по реестру и своим селекторам,
-// выполняет поведенческие переключатели, передаёт настройки качества в player.js,
-// реализует режим «выбрать элемент».
+// Content script (isolated world): hides elements from the registry and custom selectors,
+// runs behavioural toggles, forwards settings to player.js, implements the element picker.
 
 (() => {
   const STYLE_ID = 'mytube-style';
@@ -46,7 +45,7 @@
     styleEl().textContent = S.enabled ? buildCss(S) : '';
   }
 
-  // ---------- связь с player.js (MAIN world) ----------
+  // ---------- bridge to player.js (MAIN world) ----------
   function pushToPlayer() {
     if (!S) return;
     window.postMessage(
@@ -60,8 +59,8 @@
   }
 
   // ---------- SponsorBlock ----------
-  let sbRequested = '';   // videoID + категории, для которых уже запрошены сегменты
-  let lastSb = null;      // последняя сводка от player.js для popup
+  let sbRequested = '';   // videoID + categories already requested
+  let lastSb = null;      // last summary from player.js, shown in the popup
 
   async function syncSponsorBlock() {
     if (!S || !S.enabled || !S.sponsorblock.enabled || !location.pathname.startsWith('/watch')) return;
@@ -98,7 +97,7 @@
           window.postMessage({ source: 'mytube', type: 'speed', mbps: r.mbps }, '*');
         }
       } catch (err) {
-        /* фоновый скрипт недоступен — пропускаем */
+        /* background unavailable */
       }
     } else if (e.data.type === 'applied') {
       lastQuality = e.data.info;
@@ -106,12 +105,12 @@
       MYTUBE_RECS.recordWatch(e.data.rec);
     }
   });
-  // Синхронный канал на случай ухода со страницы (postMessage может не успеть).
+  // Synchronous channel for page unload (postMessage may not get delivered).
   document.addEventListener('mytube-watch', (e) => {
-    try { MYTUBE_RECS.recordWatch(JSON.parse(e.detail)); } catch (err) { /* повреждённые данные */ }
+    try { MYTUBE_RECS.recordWatch(JSON.parse(e.detail)); } catch (err) { /* malformed payload */ }
   });
 
-  // ---------- поведенческие переключатели ----------
+  // ---------- behavioural toggles ----------
   function runActions() {
     if (!S || !S.enabled) return;
     const t = S.toggles;
@@ -142,9 +141,9 @@
     }, 250);
   }
 
-  // ---------- фильтр карточек по тексту бейджей ----------
-  // Для переключателей с полем words: ищем подстроки в бейджах/метаданных карточки
-  // и ставим атрибут data-mytube-<id>; CSS из реестра прячет такие карточки.
+  // ---------- card filter by badge text ----------
+  // For toggles with words/pattern: search badges and metadata of each card and set
+  // data-mytube-<id>; the registry CSS hides matching cards.
   const CARD_SEL = 'ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer, ytd-playlist-video-renderer';
   const BADGE_SEL = [
     '#metadata-line', '.yt-content-metadata-view-model', 'ytd-badge-supported-renderer',
@@ -213,7 +212,7 @@
     scheduleFilters();
   }
 
-  // ---------- сообщения от popup / background ----------
+  // ---------- messages from popup / background ----------
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (!msg || typeof msg !== 'object') return false;
     if (msg.type === 'startPicker') {
@@ -250,7 +249,7 @@
     syncSponsorBlock();
   });
 
-  // ---------- режим «выбрать элемент» ----------
+  // ---------- element picker ----------
   let picker = null;
 
   const PICK_CSS = `
@@ -297,7 +296,7 @@
     const self = ownSelector(el);
     add(self);
 
-    // ближайший «якорный» предок + сам элемент
+    // nearest anchor ancestor + the element itself
     let anc = el.parentElement;
     let depth = 0;
     while (anc && anc !== document.body && depth < 12) {
@@ -312,7 +311,7 @@
       depth++;
     }
 
-    // предки сами по себе — чтобы скрыть блок целиком
+    // ancestors on their own, to hide a whole block
     let p = el.parentElement;
     let n = 0;
     while (p && p !== document.body && n < 7) {
@@ -332,7 +331,7 @@
     box.id = 'mytube-pick-box';
     const panel = document.createElement('div');
     panel.id = 'mytube-pick-panel';
-    // Без innerHTML: на YouTube действует Trusted Types.
+    // No innerHTML: YouTube enforces Trusted Types.
     panel.append(
       h('div', 'mt-head', 'MyTube: наведите курсор и кликните по элементу'),
       h('div', 'mt-sub', 'Esc — отмена. После клика выберите, что именно скрыть.'),
@@ -451,7 +450,7 @@
     setTimeout(() => t.remove(), 3500);
   }
 
-  // Маленький конструктор элементов: тег, класс, текст, дети, data-атрибуты.
+  // Tiny element builder: tag, class, text, children, data attributes.
   function h(tag, cls, text, children, data) {
     const el = document.createElement(tag);
     if (cls) el.className = cls;

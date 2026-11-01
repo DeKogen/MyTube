@@ -1,5 +1,4 @@
-// Фоновый service worker: инициализация настроек, горячая клавиша «выбрать элемент»,
-// замер скорости для правил качества.
+// Service worker: settings init, element-picker hotkey, speed probe, SponsorBlock requests.
 
 importScripts('registry.js', 'settings.js');
 
@@ -15,7 +14,7 @@ chrome.commands.onCommand.addListener(async (cmd) => {
   try {
     await chrome.tabs.sendMessage(tab.id, { type: 'startPicker' });
   } catch (e) {
-    /* не вкладка YouTube */
+    /* not a YouTube tab */
   }
 });
 
@@ -38,8 +37,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return false;
 });
 
-// SponsorBlock: запрос по первым 4 символам SHA-256 от ID видео — сервер не узнаёт, какое именно видео
-// смотрят. Ответ кэшируется в session storage на час.
+// SponsorBlock: query by the first 4 hex chars of SHA-256(videoID) so the server cannot tell
+// which video is being watched. Cached in session storage for an hour.
 async function fetchSegments(videoID, cfg) {
   if (!/^[\w-]{6,}$/.test(videoID || '')) return [];
   const cats = Object.keys(cfg.categories || {}).filter((c) => cfg.categories[c] && cfg.categories[c] !== 'off');

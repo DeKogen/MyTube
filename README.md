@@ -1,33 +1,33 @@
 # MyTube
 
-Личное расширение для YouTube в Vivaldi (и любом Chromium): прячет всё лишнее, вплоть до аватарок комментаторов, сам выставляет качество видео по правилам (скорость сети, размер плеера, полный экран, час суток…) и оценивает карточки видео по вашим правилам и истории просмотров, чтобы в ленте оставалось то, что вы хотите видеть.
+Personal YouTube extension for Vivaldi (any Chromium): hides the noise down to commenter avatars, picks video quality by rules, scores feed cards by your rules and watch history, and skips SponsorBlock segments.
 
-## Установка
+## Install
 
-1. Открыть `vivaldi://extensions`.
-2. Включить «Режим разработчика» (справа сверху).
-3. «Загрузить распакованное расширение» → выбрать папку `MyTube`.
-4. Перезагрузить открытые вкладки YouTube.
+1. Open `vivaldi://extensions`.
+2. Enable Developer mode.
+3. Load unpacked → the `MyTube` folder.
+4. Reload open YouTube tabs.
 
-После правок файлов нажать «Обновить» на карточке расширения и перезагрузить вкладку YouTube.
+After editing files: Reload on the extension card, then reload the YouTube tab.
 
-## Что где
+## Layout
 
-| Файл | Назначение |
+| File | Purpose |
 |---|---|
-| `src/registry.js` | Реестр всех переключателей. Новая мелочь = одна строка. |
-| `src/settings.js` | Значения по умолчанию, слияние, загрузка/сохранение. |
-| `src/content.js` | Прячет элементы по CSS, выполняет поведенческие переключатели, режим «выбрать элемент». |
-| `src/recs.js` | Движок рекомендаций: разбирает карточки, считает баллы, строит профиль по истории. |
-| `src/player.js` | Работает внутри страницы: правила качества, API плеера, учёт просмотренных секунд. |
-| `src/background.js` | Горячая клавиша, замер скорости, запросы к SponsorBlock. |
-| `options/` | Страница настроек: переключатели, свои элементы, правила качества, экспорт/импорт. |
-| `popup/` | Кнопка на панели: вкл/выкл, «выбрать элемент», текущее качество и сработавшее правило. |
-| `icons/make-icons.py` | Генератор иконок (ретро-телевизор). `python icons/make-icons.py`, нужен Pillow. |
+| `src/registry.js` | Toggle registry. One line per item. |
+| `src/settings.js` | Defaults, merge, load/save. |
+| `src/content.js` | Hides elements via CSS, runs behavioural toggles, element picker. |
+| `src/recs.js` | Recommendation engine: parses cards, scores them, builds the history profile. |
+| `src/player.js` | Page context: quality rules, player API, watch tracking, SponsorBlock. |
+| `src/background.js` | Hotkey, speed probe, SponsorBlock requests. |
+| `options/` | Options page: toggles, custom elements, quality rules, recommendations, SponsorBlock, export/import. |
+| `popup/` | Toolbar popup: on/off, pick element, current quality, channel boost. |
+| `icons/make-icons.py` | Icon generator (retro TV). `python icons/make-icons.py`, needs Pillow. |
 
-## Добавить переключатель
+## Add a toggle
 
-В `src/registry.js`:
+In `src/registry.js`:
 
 ```js
 { id: 'c-timestamps', group: 'comments', def: false,
@@ -35,44 +35,44 @@
   css: '#comments #published-time-text' },
 ```
 
-`def: true` = включено по умолчанию. Если переключатель должен делать что-то кроме CSS, добавьте `action: 'имя'` и обработайте его в `runActions()` в `content.js`.
+`def: true` = on by default. For behaviour beyond CSS add `action: 'name'` and handle it in `runActions()` in `content.js`.
 
-## Скрыть что угодно без правки кода
+## Hide anything without code
 
-На странице YouTube нажать `Alt+Shift+M` (или кнопку в popup), навести на элемент, кликнуть, выбрать селектор из списка. Элемент попадает в «Свои элементы» в настройках.
+On a YouTube page press `Alt+Shift+M` (or the popup button), hover, click, pick a selector. It lands in Custom elements in options.
 
-## Правила качества
+## Quality rules
 
-Правила проверяются сверху вниз, срабатывает первое, у которого выполнены все условия. Целевое качество может быть конкретным (`hd1080`), `fit` (минимальное, которое не хуже физического размера плеера), `max` или `auto`.
+Rules are checked top to bottom; the first one whose conditions all match wins. Target can be a level (`hd1080`), `fit` (lowest level not below the player's physical size), `max` or `auto`.
 
-Ключи условий: `playerHeight`, `playerWidth`, `windowHeight`, `windowWidth`, `screenHeight`, `screenWidth`, `dpr`, `fullscreen`, `theater`, `pip`, `downlink`, `effectiveType`, `saveData`, `speedMbps`, `hour`, `live`, `maxAvailable`.
+Condition keys: `playerHeight`, `playerWidth`, `windowHeight`, `windowWidth`, `screenHeight`, `screenWidth`, `dpr`, `fullscreen`, `theater`, `pip`, `downlink`, `effectiveType`, `saveData`, `speedMbps`, `hour`, `live`, `maxAvailable`.
 
-`downlink` берётся из Network Information API: Chrome режет его до 10 Мбит/с и оценивает по недавней активности вкладки, так что на свежей странице он часто показывает 1–2 Мбит/с при хорошем канале. Поэтому в стандартных правилах он не используется, только `saveData` и `effectiveType`. Для реальной скорости включите «Замер скорости»: фон раз в N минут скачивает файл с указанного URL и считает Мбит/с. По умолчанию это `speed.cloudflare.com`, домен уже разрешён в манифесте.
+`downlink` comes from the Network Information API: Chrome caps it at 10 Mbps and estimates it from recent tab activity, so a fresh page often reports 1–2 Mbps on a good connection. Defaults therefore use only `saveData` and `effectiveType`. For real numbers enable the speed probe: the background downloads a file every N minutes and computes Mbps. Default host is `speed.cloudflare.com`, already allowed in the manifest.
 
-Если выбрать качество вручную в меню плеера, правила не вмешиваются до переключения на другое видео (отключается в настройках). В popup в этом случае написано «выбрано вручную в плеере».
+A manual pick in the player menu is respected until the video changes (configurable).
 
-## Умные рекомендации
+## Recommendations
 
-Каждая карточка видео (главная, подписки, поиск, справа от видео) получает баллы. Складываются бонус канала и **все** сработавшие правила. Балл ниже порога «затемнять» — карточка серая, ниже порога «прятать» — скрыта. Можно сортировать главную и подписки по баллам и показывать балл прямо на карточке (при наведении видно, какие правила сработали).
+Every card (home, subscriptions, search, related) gets a score: channel boost plus **all** matching rules. Below the dim threshold the card is greyed, below the hide threshold it is hidden. Optional: sort home/subscriptions by score, show the score on the card (hover shows which rules fired).
 
-Откуда берутся данные:
+Signals:
 
-- **Из самой карточки**: заголовок, канал, длительность, просмотры, возраст, полоска просмотренного, эфир/премьера/Shorts, доля капса, число «!» и эмодзи.
-- **Из вашей истории** (только локально, в `chrome.storage.local`): `player.js` считает реально просмотренные секунды, перемотка не учитывается. По ним для каждого канала считаются `channelWatched` (сколько видео открывали), `channelCompletion` (насколько досматриваете) и `channelAffinity` (0–100, растёт с числом досмотренных видео). Из заголовков досмотренных видео собираются ключевые слова, совпадения с ними — `keywordHits`. Записи старше трёх месяцев весят вдвое меньше.
-- **Явно от вас**: кнопки «Больше / Меньше / Скрыть» в popup на странице видео прибавляют бонус каналу (±20 или −1000). Список каналов редактируется в настройках.
+- **From the card**: title, channel, duration, views, age, watched progress, live/upcoming/Shorts, caps ratio, `!` and emoji counts.
+- **From history** (local only, `chrome.storage.local`): `player.js` counts seconds actually played, seeking excluded. Per channel: `channelWatched`, `channelCompletion`, `channelAffinity` (0–100). Keywords from titles of videos watched ≥ 50 % give `keywordHits`. Entries older than three months weigh half.
+- **From you**: More / Less / Hide in the popup on a watch page adjusts the channel boost (±20 or −1000). Channels are editable in options.
 
-Правила — в настройках, раздел «Рекомендации». Несколько включено по умолчанию (просмотренное, любимые каналы, каналы, которые не досматриваете, кликбейт), остальные лежат выключенными как примеры. Для текстовых ключей есть операторы `contains`, `!contains` и `~` (регулярное выражение).
+Text keys support `contains`, `!contains` and `~` (regex).
 
-История в экспорт настроек не входит, у неё своя кнопка «Скачать историю». Очистить профиль — «Очистить историю».
+History is not part of the settings export; it has its own download and clear buttons.
 
-Для отладки в консоли вкладки YouTube: `MYTUBE_RECS._.extract(document.querySelector('ytd-rich-item-renderer'))` показывает, что движок вытащил из карточки (консоль должна быть переключена на контекст расширения MyTube).
+Debug in the YouTube tab console (MyTube extension context): `MYTUBE_RECS._.extract(document.querySelector('ytd-rich-item-renderer'))`.
 
 ## SponsorBlock
 
-Сегменты берутся из публичной базы [SponsorBlock](https://sponsor.ajay.app) по первым четырём символам SHA-256 от ID видео, так что сервер не знает, какое именно видео открыто. Запрос делает фон (`background.js`), ответ кэшируется на час. `player.js` по `timeupdate` пропускает сегмент, глушит звук или только рисует метку на полосе прогресса, в зависимости от режима категории в настройках. После пропуска показывается «Пропущено: спонсор» с кнопкой «Вернуть»; перемотка назад внутрь уже пропущенного сегмента тоже отменяет пропуск до смены видео.
+Segments come from the public [SponsorBlock](https://sponsor.ajay.app) database, queried by the first four hex chars of SHA-256(videoID), so the server cannot tell which video is open. The background fetches, caches for an hour. `player.js` skips, mutes or only marks each category on the progress bar. After a skip a "Пропущено" toast offers undo; seeking back into a skipped segment also disables it until the video changes.
 
-Голосование и отправка своих сегментов не реализованы, только чтение.
+Read-only: no voting or submitting.
 
-## Если YouTube поменял вёрстку
+## When YouTube changes markup
 
-Селекторы в `registry.js` привязаны к текущей разметке YouTube. Когда что-то перестало скрываться, проще всего взять новый селектор через режим «выбрать элемент» и заменить старый в реестре.
+Selectors in `registry.js` follow the current YouTube DOM. When something stops hiding, grab a new selector with the picker and replace the old one.

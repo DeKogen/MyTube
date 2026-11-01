@@ -1,4 +1,4 @@
-// Страница настроек MyTube. Все изменения сохраняются сразу.
+// Options page. Every change is saved immediately.
 
 const QUALITY_OPTIONS = [
   ['auto', 'Авто (решает YouTube)'],
@@ -47,7 +47,7 @@ function save(immediate) {
   saveTimer = setTimeout(doSave, 300);
 }
 
-// ---------- переключатели ----------
+// ---------- toggles ----------
 function renderGroups() {
   const nav = $('nav-groups');
   const root = $('groups');
@@ -65,7 +65,7 @@ function renderToggle(it) {
     <span><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}${it.words ? `<small>Ищет в бейджах: ${esc(it.words.join(', '))}</small>` : ''}${it.pattern ? `<small>Ищет в бейджах по регулярному выражению: ${esc(it.pattern)}</small>` : ''}${it.css ? `<code>${esc(it.css)}</code>` : ''}${it.action ? '<small>Поведение (не CSS)</small>' : ''}</span></label>`;
 }
 
-// ---------- свои элементы ----------
+// ---------- custom elements ----------
 function renderCustom() {
   const root = $('custom-list');
   if (!S.custom.length) {
@@ -88,7 +88,7 @@ function selectorOk(sel) {
   try { document.createDocumentFragment().querySelector(sel); return true; } catch (e) { return false; }
 }
 
-// ---------- качество ----------
+// ---------- quality ----------
 function qualitySelect(cls, value) {
   return `<select class="${cls}">${QUALITY_OPTIONS.map(([v, l]) => `<option value="${v}"${v === value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 }
@@ -128,7 +128,7 @@ function renderRules() {
     .join('');
 }
 
-// Какие операторы подходят ключу: текстовым — contains/!contains/~/=/!=, остальным — числовые.
+// Operators per key type: strings get contains/!contains/~/=/!=, the rest numeric.
 function opsFor(k) {
   if (k && k.t === 'string') return ['contains', '!contains', '~', '=', '!='];
   if (k && (k.t === 'bool' || k.t === 'enum')) return ['=', '!='];
@@ -155,7 +155,7 @@ function defaultCondValue(k) {
   return 0;
 }
 
-// ---------- рекомендации ----------
+// ---------- recommendations ----------
 const RKEYS = MYTUBE_RECS_KEYS;
 const RKEY_BY = Object.fromEntries(RKEYS.map((k) => [k.k, k]));
 const PAGE_LABELS = { home: 'Главная', subs: 'Подписки', search: 'Поиск', related: 'Справа от видео', channel: 'Страницы каналов', other: 'Остальные страницы' };
@@ -346,7 +346,7 @@ function bindRecs() {
     renderRecsRules();
   });
 
-  // каналы
+  // channels
   $('r-channels').addEventListener('input', (e) => {
     const row = e.target.closest('.ch-item');
     if (!row) return;
@@ -374,7 +374,7 @@ function bindRecs() {
     renderChannels();
   });
 
-  // история
+  // history
   $('r-hist-export').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(HISTORY, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -417,7 +417,7 @@ function renderQualityStatic() {
   $('keys-table').innerHTML = KEYS.map((k) => `<tr><td>${k.k}</td><td>${esc(k.l)}</td></tr>`).join('');
 }
 
-// ---------- общий рендер ----------
+// ---------- render all ----------
 function renderAll() {
   $('enabled').checked = S.enabled;
   renderGroups();
@@ -430,7 +430,7 @@ function renderAll() {
   renderSponsorBlock();
 }
 
-// ---------- события ----------
+// ---------- events ----------
 function bind() {
   $('enabled').addEventListener('change', (e) => { S.enabled = e.target.checked; save(); });
 
@@ -439,10 +439,10 @@ function bind() {
     if (!id) return;
     S.toggles[id] = e.target.checked;
     save();
-    renderGroups(); // обновить подсветку зависимых
+    renderGroups(); // refresh dependent toggles
   });
 
-  // свои элементы
+  // custom elements
   $('custom-list').addEventListener('input', (e) => {
     const row = e.target.closest('.custom-item');
     if (!row) return;
@@ -476,7 +476,7 @@ function bind() {
     renderCustom();
   });
 
-  // качество — простые поля
+  // quality — plain fields
   $('q-enabled').addEventListener('change', (e) => { S.quality.enabled = e.target.checked; save(); });
   $('q-resize').addEventListener('change', (e) => { S.quality.reapplyOnResize = e.target.checked; save(); });
   $('q-manual').addEventListener('change', (e) => { S.quality.respectManual = e.target.checked; save(); });
@@ -485,7 +485,7 @@ function bind() {
   $('probe-url').addEventListener('input', (e) => { S.quality.probe.url = e.target.value.trim(); save(); });
   $('probe-ttl').addEventListener('input', (e) => { const v = Number(e.target.value); if (v > 0) { S.quality.probe.ttlMinutes = v; save(); } });
 
-  // правила
+  // rules
   $('rule-add').addEventListener('click', () => {
     S.quality.rules.push({ enabled: true, name: 'Новое правило', quality: 'hd1080', when: [{ key: 'playerHeight', op: '<', value: 500 }] });
     save();
@@ -538,7 +538,7 @@ function bind() {
     renderRules();
   });
 
-  // экспорт / импорт
+  // export / import
   $('export').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');

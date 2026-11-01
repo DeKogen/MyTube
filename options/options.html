@@ -1,134 +1,134 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>MyTube — настройки</title>
+  <title>MyTube options</title>
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
   <nav id="nav">
     <div class="brand">MyTube</div>
-    <a href="#general">Общее</a>
+    <a href="#general">General</a>
     <div id="nav-groups"></div>
-    <a href="#custom">Свои элементы</a>
-    <a href="#quality">Качество</a>
-    <a href="#recs">Рекомендации</a>
+    <a href="#custom">Custom elements</a>
+    <a href="#quality">Quality</a>
+    <a href="#recs">Recommendations</a>
     <a href="#sb">SponsorBlock</a>
-    <a href="#io">Экспорт / импорт</a>
+    <a href="#io">Export / import</a>
     <div class="saved" id="saved"></div>
   </nav>
 
   <main id="main">
     <section id="general">
-      <h2>Общее</h2>
-      <label class="row"><input type="checkbox" id="enabled"><span><b>Расширение включено</b><small>Снимите галочку, чтобы временно увидеть YouTube как есть.</small></span></label>
-      <p class="muted">Горячая клавиша <kbd>Alt+Shift+M</kbd> на странице YouTube включает режим «выбрать элемент». Поменять её можно на <code>vivaldi://extensions/shortcuts</code>.</p>
+      <h2>General</h2>
+      <label class="row"><input type="checkbox" id="enabled"><span><b>Extension enabled</b><small>Untick to see YouTube as is for a while.</small></span></label>
+      <p class="muted">Hotkey <kbd>Alt+Shift+M</kbd> on a YouTube page starts the element picker. Change it at <code>vivaldi://extensions/shortcuts</code>.</p>
     </section>
 
     <div id="groups"></div>
 
     <section id="custom">
-      <h2>Свои элементы</h2>
-      <p class="muted">Всё, что вы скрыли через «выбрать элемент», лежит здесь. Селектор можно править руками.</p>
+      <h2>Custom elements</h2>
+      <p class="muted">Everything hidden with the picker lives here. Selectors can be edited by hand.</p>
       <div id="custom-list"></div>
       <div class="add-row">
-        <input id="custom-label" placeholder="Название (необязательно)">
-        <input id="custom-selector" placeholder="CSS-селектор, например ytd-comment-view-model #author-thumbnail">
-        <button id="custom-add">Добавить</button>
+        <input id="custom-label" placeholder="Name (optional)">
+        <input id="custom-selector" placeholder="CSS selector, e.g. ytd-comment-view-model #author-thumbnail">
+        <button id="custom-add">Add</button>
       </div>
       <div class="error" id="custom-error"></div>
     </section>
 
     <section id="quality">
-      <h2>Качество видео</h2>
-      <label class="row"><input type="checkbox" id="q-enabled"><span><b>Управлять качеством</b></span></label>
-      <label class="row"><input type="checkbox" id="q-resize"><span><b>Пересчитывать при изменении размера окна</b></span></label>
-      <label class="row"><input type="checkbox" id="q-manual"><span><b>Не трогать качество, если я выбрал его сам в меню плеера</b><small>Действует до переключения на другое видео.</small></span></label>
+      <h2>Video quality</h2>
+      <label class="row"><input type="checkbox" id="q-enabled"><span><b>Manage quality</b></span></label>
+      <label class="row"><input type="checkbox" id="q-resize"><span><b>Re-evaluate on window resize</b></span></label>
+      <label class="row"><input type="checkbox" id="q-manual"><span><b>Leave quality alone if I picked it in the player menu</b><small>Until the video changes.</small></span></label>
       <div class="inline">
-        <label>Качество по умолчанию (если ни одно правило не сработало)</label>
+        <label>Default quality (when no rule matches)</label>
         <select id="q-fallback"></select>
       </div>
 
-      <h3>Правила</h3>
-      <p class="muted">Проверяются сверху вниз, срабатывает первое, у которого выполнены <b>все</b> условия. Пустой список условий означает «всегда».</p>
+      <h3>Rules</h3>
+      <p class="muted">Checked top to bottom; the first rule whose conditions <b>all</b> match wins. An empty condition list means "always".</p>
       <div id="rules"></div>
-      <button id="rule-add">+ Добавить правило</button>
+      <button id="rule-add">+ Add rule</button>
 
-      <h3>Замер скорости</h3>
-      <p class="muted">Браузерный показатель <code>downlink</code> Chrome обрезает до 10 Мбит/с и оценивает по недавней активности вкладки: на свежей странице он часто показывает 1–2 Мбит/с при нормальном канале, поэтому правила на нём легко занижают качество. Если нужны настоящие цифры, включите замер: расширение раз в N минут скачивает файл и считает скорость. Результат доступен в условиях как <code>speedMbps</code>.</p>
-      <label class="row"><input type="checkbox" id="probe-enabled"><span><b>Замерять скорость</b></span></label>
-      <div class="inline"><label>URL файла для замера</label><input id="probe-url" size="60"></div>
-      <div class="inline"><label>Повторять не чаще, чем раз в (минут)</label><input id="probe-ttl" type="number" min="1" style="width:80px"></div>
-      <p class="muted small">Если меняете URL на другой домен, добавьте его в <code>host_permissions</code> в manifest.json.</p>
+      <h3>Speed probe</h3>
+      <p class="muted">The browser's <code>downlink</code> is capped at 10 Mbps and estimated from recent tab activity: a fresh page often reports 1–2 Mbps on a good connection, so rules on it easily lower quality. For real numbers enable the probe: the extension downloads a file every N minutes and computes the speed, available in conditions as <code>speedMbps</code>.</p>
+      <label class="row"><input type="checkbox" id="probe-enabled"><span><b>Measure speed</b></span></label>
+      <div class="inline"><label>Probe file URL</label><input id="probe-url" size="60"></div>
+      <div class="inline"><label>At most once every (minutes)</label><input id="probe-ttl" type="number" min="1" style="width:80px"></div>
+      <p class="muted small">Another host must be added to <code>host_permissions</code> in manifest.json.</p>
 
       <details>
-        <summary>Какие ключи доступны в условиях</summary>
+        <summary>Condition keys</summary>
         <table id="keys-table"></table>
       </details>
     </section>
 
     <section id="recs">
-      <h2>Рекомендации</h2>
-      <p class="muted">Каждая карточка видео получает баллы: складываются бонус канала и <b>все</b> сработавшие правила. Что ниже порога — затемняется или прячется. Часть ключей (<code>channelAffinity</code>, <code>keywordHits</code>…) считается из вашей истории просмотров, которая хранится только в браузере.</p>
-      <label class="row"><input type="checkbox" id="r-enabled"><span><b>Оценивать карточки видео</b></span></label>
-      <div class="inline"><label>Прятать, если баллов меньше</label><input id="r-hide" type="number" style="width:90px"></div>
-      <div class="inline"><label>Затемнять, если баллов меньше</label><input id="r-dim" type="number" style="width:90px"></div>
-      <label class="row"><input type="checkbox" id="r-sort"><span><b>Сортировать главную и подписки по баллам</b><small>Лента перестаёт быть хронологической, а подгруженные карточки могут вставать выше уже прочитанных.</small></span></label>
-      <label class="row"><input type="checkbox" id="r-score"><span><b>Показывать балл на карточке</b><small>Наведите на балл — увидите, какие правила сработали. Удобно, пока настраиваете.</small></span></label>
+      <h2>Recommendations</h2>
+      <p class="muted">Every video card gets a score: channel boost plus <b>all</b> matching rules. Below a threshold the card is dimmed or hidden. Keys like <code>channelAffinity</code> and <code>keywordHits</code> come from your watch history, which stays in the browser.</p>
+      <label class="row"><input type="checkbox" id="r-enabled"><span><b>Score video cards</b></span></label>
+      <div class="inline"><label>Hide when score is below</label><input id="r-hide" type="number" style="width:90px"></div>
+      <div class="inline"><label>Dim when score is below</label><input id="r-dim" type="number" style="width:90px"></div>
+      <label class="row"><input type="checkbox" id="r-sort"><span><b>Sort Home and Subscriptions by score</b><small>The feed stops being chronological, and newly loaded cards may jump above ones you have seen.</small></span></label>
+      <label class="row"><input type="checkbox" id="r-score"><span><b>Show the score on cards</b><small>Hover the score to see which rules fired. Handy while tuning.</small></span></label>
 
-      <h3>Где применять</h3>
+      <h3>Where to apply</h3>
       <div id="r-pages"></div>
 
-      <h3>Правила</h3>
-      <p class="muted">Срабатывают все подходящие правила, баллы складываются. Пустой список условий означает «всегда». Для текстовых ключей доступны <code>contains</code>, <code>!contains</code> и <code>~</code> (регулярное выражение).</p>
+      <h3>Rules</h3>
+      <p class="muted">All matching rules fire and their scores add up. An empty condition list means "always". Text keys support <code>contains</code>, <code>!contains</code> and <code>~</code> (regex).</p>
       <div id="r-rules"></div>
-      <button id="r-rule-add">+ Добавить правило</button>
+      <button id="r-rule-add">+ Add rule</button>
 
-      <h3>Каналы</h3>
-      <p class="muted">Бонус прибавляется к баллу каждого видео канала. −1000 — никогда не показывать. Удобнее всего добавлять из кнопки на панели, открыв видео этого канала.</p>
+      <h3>Channels</h3>
+      <p class="muted">The boost is added to every video of the channel. −1000 means never show. Easiest to add from the toolbar popup while watching a video of that channel.</p>
       <div id="r-channels"></div>
       <div class="add-row">
-        <input id="r-ch-name" placeholder="@handle, ссылка на канал или название">
-        <input id="r-ch-boost" type="number" value="20" style="width:90px" title="Бонус">
-        <button id="r-ch-add">Добавить</button>
+        <input id="r-ch-name" placeholder="@handle, channel URL or name">
+        <input id="r-ch-boost" type="number" value="20" style="width:90px" title="Boost">
+        <button id="r-ch-add">Add</button>
       </div>
 
-      <h3>Обучение по истории</h3>
-      <label class="row"><input type="checkbox" id="r-learn"><span><b>Запоминать, что и насколько я досматриваю</b><small>Считаются только реально просмотренные секунды. На основе этого вычисляются <code>channelAffinity</code>, <code>channelWatched</code>, <code>channelCompletion</code> и <code>keywordHits</code>. Записи старше трёх месяцев весят вдвое меньше.</small></span></label>
+      <h3>Learning from history</h3>
+      <label class="row"><input type="checkbox" id="r-learn"><span><b>Remember what I watch and how much of it</b><small>Only seconds actually played count. This drives <code>channelAffinity</code>, <code>channelWatched</code>, <code>channelCompletion</code> and <code>keywordHits</code>. Entries older than three months weigh half.</small></span></label>
       <div class="btns">
-        <button id="r-hist-export">Скачать историю (JSON)</button>
-        <button id="r-hist-clear" class="danger">Очистить историю</button>
+        <button id="r-hist-export">Download history (JSON)</button>
+        <button id="r-hist-clear" class="danger">Clear history</button>
       </div>
       <div id="r-profile"></div>
 
       <details>
-        <summary>Какие ключи доступны в условиях</summary>
+        <summary>Condition keys</summary>
         <table id="r-keys-table"></table>
       </details>
     </section>
 
     <section id="sb">
       <h2>SponsorBlock</h2>
-      <p class="muted">Сегменты берутся из базы <a href="https://sponsor.ajay.app" target="_blank" rel="noopener">SponsorBlock</a>. Запрос идёт по первым символам хэша ID видео, сервер не узнаёт, что именно вы смотрите. Голосовать и отправлять сегменты отсюда нельзя.</p>
-      <label class="row"><input type="checkbox" id="sb-enabled"><span><b>Включить SponsorBlock</b></span></label>
-      <label class="row"><input type="checkbox" id="sb-markers"><span><b>Показывать сегменты на полосе прогресса</b></span></label>
-      <label class="row"><input type="checkbox" id="sb-toast"><span><b>Показывать «Пропущено» с кнопкой «Вернуть»</b></span></label>
-      <h3>Категории</h3>
+      <p class="muted">Segments come from the <a href="https://sponsor.ajay.app" target="_blank" rel="noopener">SponsorBlock</a> database. The request uses the first characters of the video ID hash, so the server cannot tell what you watch. No voting or submitting from here.</p>
+      <label class="row"><input type="checkbox" id="sb-enabled"><span><b>Enable SponsorBlock</b></span></label>
+      <label class="row"><input type="checkbox" id="sb-markers"><span><b>Show segments on the progress bar</b></span></label>
+      <label class="row"><input type="checkbox" id="sb-toast"><span><b>Show "Skipped" with an Undo button</b></span></label>
+      <h3>Categories</h3>
       <div id="sb-categories"></div>
-      <div class="inline"><label>Сервер</label><input id="sb-server" size="40"></div>
-      <p class="muted small">Другой домен нужно добавить в <code>host_permissions</code> в manifest.json.</p>
+      <div class="inline"><label>Server</label><input id="sb-server" size="40"></div>
+      <p class="muted small">Another host must be added to <code>host_permissions</code> in manifest.json.</p>
     </section>
 
     <section id="io">
-      <h2>Экспорт / импорт</h2>
+      <h2>Export / import</h2>
       <div class="btns">
-        <button id="export">Скачать настройки (JSON)</button>
-        <button id="copy">Скопировать в буфер</button>
-        <button id="import">Импортировать из файла…</button>
+        <button id="export">Download settings (JSON)</button>
+        <button id="copy">Copy to clipboard</button>
+        <button id="import">Import from file…</button>
         <input type="file" id="import-file" accept="application/json,.json" hidden>
-        <button id="reset" class="danger">Сбросить к стандартным</button>
+        <button id="reset" class="danger">Reset to defaults</button>
       </div>
-      <p class="muted">Импорт накладывается на стандартные значения: неизвестные поля отбрасываются, новые переключатели получают значения по умолчанию. История просмотров в файл настроек не входит — у неё своя кнопка в разделе «Рекомендации».</p>
+      <p class="muted">Import is overlaid on defaults: unknown fields are dropped, new toggles get their defaults. Watch history is not part of the file; it has its own button in Recommendations.</p>
       <div class="error" id="io-msg"></div>
     </section>
   </main>

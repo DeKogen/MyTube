@@ -333,10 +333,10 @@
     panel.id = 'mytube-pick-panel';
     // No innerHTML: YouTube enforces Trusted Types.
     panel.append(
-      h('div', 'mt-head', 'MyTube: наведите курсор и кликните по элементу'),
-      h('div', 'mt-sub', 'Esc — отмена. После клика выберите, что именно скрыть.'),
+      h('div', 'mt-head', 'MyTube: hover and click an element'),
+      h('div', 'mt-sub', 'Esc cancels. After clicking, pick what to hide.'),
       h('div', 'mt-list'),
-      h('div', 'mt-foot', null, [h('button', '', 'Выбрать другой', null, { act: 'again' }), h('button', '', 'Закрыть', null, { act: 'close' })])
+      h('div', 'mt-foot', null, [h('button', '', 'Pick another', null, { act: 'again' }), h('button', '', 'Close', null, { act: 'close' })])
     );
     document.documentElement.append(style, box, panel);
     picker = { style, box, panel, target: null, frozen: false, preview: null };
@@ -399,7 +399,7 @@
     list.replaceChildren(
       ...(items.length
         ? items.map((it) => h('div', 'mt-item', null, [h('span', 'mt-sel', it.sel), h('span', 'mt-count', '× ' + it.count)], { sel: it.sel }))
-        : [h('div', 'mt-sub', 'Не удалось построить селектор для этого элемента.')])
+        : [h('div', 'mt-sub', 'Could not build a selector for this element.')])
     );
   }
 
@@ -439,7 +439,7 @@
     s.custom.push({ id: mytubeId(), label: selector, selector, enabled: true });
     await mytubeSave(s);
     stopPicker();
-    toast('Скрыто. Отменить можно в настройках MyTube → «Свои элементы».');
+    toast('Hidden. Undo in MyTube options → Custom elements.');
   }
 
   function toast(text) {

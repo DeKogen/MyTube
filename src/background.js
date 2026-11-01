@@ -7,6 +7,20 @@ chrome.runtime.onInstalled.addListener(async () => {
   await mytubeSave(s);
 });
 
+// Self-update for the unpacked install: every 5 minutes re-read manifest.json from disk
+// and reload the extension when the version differs (files are pulled by tools/pull.vbs).
+chrome.alarms.create('update-check', { periodInMinutes: 5 });
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name !== 'update-check') return;
+  try {
+    const res = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' });
+    const m = await res.json();
+    if (m && m.version && m.version !== chrome.runtime.getManifest().version) chrome.runtime.reload();
+  } catch (e) {
+    /* ignore */
+  }
+});
+
 chrome.commands.onCommand.addListener(async (cmd) => {
   if (cmd !== 'pick-element') return;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

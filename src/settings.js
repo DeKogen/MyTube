@@ -1,7 +1,7 @@
 // Shared settings helpers: defaults, merge, load, save.
 // Used by content.js, options, popup and background (via importScripts).
 
-const MYTUBE_SETTINGS_VERSION = 3;
+const MYTUBE_SETTINGS_VERSION = 4;
 const MYTUBE_OPS = ['<', '<=', '>', '>=', '=', '!='];
 
 function mytubeId() {
@@ -23,17 +23,17 @@ function mytubeDefaults() {
       reapplyOnResize: true,
       respectManual: true,
       rules: [
-        { enabled: true, name: 'Экономия трафика в браузере', quality: 'medium',
+        { enabled: true, name: 'Browser data saver', quality: 'medium',
           when: [{ key: 'saveData', op: '=', value: 'true' }] },
-        { enabled: true, name: 'Сеть 2g/3g по оценке браузера', quality: 'hd720',
+        { enabled: true, name: 'Browser reports 2g/3g', quality: 'hd720',
           when: [{ key: 'effectiveType', op: '!=', value: '4g' }] },
-        { enabled: true, name: 'Полный экран — под разрешение экрана', quality: 'fit',
+        { enabled: true, name: 'Fullscreen: fit screen resolution', quality: 'fit',
           when: [{ key: 'fullscreen', op: '=', value: 'true' }] },
-        { enabled: true, name: 'Маленький плеер (< 450 px)', quality: 'hd720',
+        { enabled: true, name: 'Small player (< 450 px)', quality: 'hd720',
           when: [{ key: 'playerHeight', op: '<', value: 450 }] },
-        { enabled: false, name: 'Пример: по замеренной скорости (нужен замер)', quality: 'hd720',
+        { enabled: false, name: 'Example: measured speed (needs probe)', quality: 'hd720',
           when: [{ key: 'speedMbps', op: '<', value: 8 }] },
-        { enabled: false, name: 'Пример: downlink < 1.5 (ненадёжно, см. подсказку)', quality: 'medium',
+        { enabled: false, name: 'Example: downlink < 1.5 (unreliable)', quality: 'medium',
           when: [{ key: 'downlink', op: '<', value: 1.5 }] },
       ],
       probe: {
@@ -69,36 +69,54 @@ function mytubeDefaults() {
       learn: { enabled: true },
       channels: {},
       rules: [
-        { enabled: true, name: 'Уже просмотрено (≥ 90 %)', score: -100,
+        { enabled: true, name: 'Already watched (≥ 90 %)', score: -100,
           when: [{ key: 'watchedPct', op: '>=', value: 90 }] },
-        { enabled: true, name: 'Любимый канал (по истории)', score: 25,
+        { enabled: true, name: 'Favourite channel (from history)', score: 25,
           when: [{ key: 'channelAffinity', op: '>=', value: 60 }] },
-        { enabled: true, name: 'Канал, который обычно не досматриваю', score: -25,
+        { enabled: true, name: 'Channel I rarely finish', score: -25,
           when: [{ key: 'channelWatched', op: '>=', value: 3 }, { key: 'channelCompletion', op: '<', value: 25 }] },
-        { enabled: true, name: 'Похоже на то, что я смотрю (слова заголовка)', score: 10,
+        { enabled: true, name: 'Looks like what I watch (title keywords)', score: 10,
           when: [{ key: 'keywordHits', op: '>=', value: 2 }] },
-        { enabled: true, name: 'Кликбейт: заголовок капсом', score: -20,
+        { enabled: true, name: 'Clickbait: ALL CAPS title', score: -20,
           when: [{ key: 'capsRatio', op: '>=', value: 0.6 }, { key: 'titleLen', op: '>=', value: 15 }] },
-        { enabled: true, name: 'Кликбейт: много «!»', score: -10,
+        { enabled: true, name: 'Clickbait: too many "!"', score: -10,
           when: [{ key: 'exclam', op: '>=', value: 2 }] },
-        { enabled: false, name: 'Пример: недосмотренное — выше', score: 15,
+        { enabled: false, name: 'Example: unfinished goes up', score: 15,
           when: [{ key: 'watchedPct', op: '>=', value: 5 }, { key: 'watchedPct', op: '<', value: 90 }] },
-        { enabled: false, name: 'Пример: короче 2 минут', score: -20,
+        { enabled: false, name: 'Example: shorter than 2 min', score: -20,
           when: [{ key: 'durationMin', op: '<', value: 2 }] },
-        { enabled: false, name: 'Пример: длиннее 3 часов', score: -20,
+        { enabled: false, name: 'Example: longer than 3 h', score: -20,
           when: [{ key: 'durationMin', op: '>', value: 180 }] },
-        { enabled: false, name: 'Пример: на главной старше года', score: -10,
+        { enabled: false, name: 'Example: on Home, older than a year', score: -10,
           when: [{ key: 'page', op: '=', value: 'home' }, { key: 'ageDays', op: '>', value: 365 }] },
-        { enabled: false, name: 'Пример: меньше 1000 просмотров', score: -5,
+        { enabled: false, name: 'Example: under 1000 views', score: -5,
           when: [{ key: 'views', op: '<', value: 1000 }] },
-        { enabled: false, name: 'Пример: слово в заголовке', score: -100,
-          when: [{ key: 'title', op: 'contains', value: 'реакция' }] },
+        { enabled: false, name: 'Example: word in title', score: -100,
+          when: [{ key: 'title', op: 'contains', value: 'reaction' }] },
       ],
     },
   };
 }
 
 const MYTUBE_RECS_OPS_ALL = MYTUBE_OPS.concat(['contains', '!contains', '~']);
+
+// Default rule sets from earlier versions, by name. Untouched sets are replaced on migration.
+const MYTUBE_LEGACY_QUALITY = [
+  ['Экономия трафика в браузере', 'Медленная сеть (< 1.5 Мбит/с)', 'Средняя сеть (< 4 Мбит/с)',
+    'Полный экран — под разрешение экрана', 'Маленький плеер (< 450 px)', 'Пример: по замеренной скорости (нужен замер)'],
+  ['Экономия трафика в браузере', 'Сеть 2g/3g по оценке браузера', 'Полный экран — под разрешение экрана',
+    'Маленький плеер (< 450 px)', 'Пример: по замеренной скорости (нужен замер)', 'Пример: downlink < 1.5 (ненадёжно, см. подсказку)'],
+];
+const MYTUBE_LEGACY_RECS = [
+  ['Уже просмотрено (≥ 90 %)', 'Любимый канал (по истории)', 'Канал, который обычно не досматриваю',
+    'Похоже на то, что я смотрю (слова заголовка)', 'Кликбейт: заголовок капсом', 'Кликбейт: много «!»',
+    'Пример: недосмотренное — выше', 'Пример: короче 2 минут', 'Пример: длиннее 3 часов',
+    'Пример: на главной старше года', 'Пример: меньше 1000 просмотров', 'Пример: слово в заголовке'],
+];
+
+function mytubeIsLegacyDefaults(rules, sets) {
+  return sets.some((names) => rules.length === names.length && rules.every((r, i) => r && r.name === names[i]));
+}
 
 // Overlays stored/imported settings onto defaults. Unknown fields are dropped,
 // new toggles get their def.
@@ -132,13 +150,9 @@ function mytubeMerge(stored) {
     if (typeof q.fallback === 'string' && q.fallback) oq.fallback = q.fallback;
     if (typeof q.reapplyOnResize === 'boolean') oq.reapplyOnResize = q.reapplyOnResize;
     if (typeof q.respectManual === 'boolean') oq.respectManual = q.respectManual;
-    // Migration from version < 3: the old default set relied on the unreliable downlink
-    // and lowered quality. If the rules were never edited, replace them with the new defaults.
-    const legacyNames = ['Экономия трафика в браузере', 'Медленная сеть (< 1.5 Мбит/с)', 'Средняя сеть (< 4 Мбит/с)',
-      'Полный экран — под разрешение экрана', 'Маленький плеер (< 450 px)', 'Пример: по замеренной скорости (нужен замер)'];
-    const untouched = Array.isArray(q.rules) && q.rules.length === legacyNames.length &&
-      q.rules.every((r, i) => r && r.name === legacyNames[i]);
-    if (Array.isArray(q.rules) && !(Number(stored.version) < 3 && untouched)) {
+    // Migration from version < 4: earlier default sets (unreliable downlink rules, Russian names).
+    // If the rules were never edited, replace them with the current defaults.
+    if (Array.isArray(q.rules) && !(Number(stored.version) < 4 && mytubeIsLegacyDefaults(q.rules, MYTUBE_LEGACY_QUALITY))) {
       oq.rules = q.rules
         .filter((r) => r && typeof r === 'object')
         .map((r) => ({
@@ -194,7 +208,7 @@ function mytubeMerge(stored) {
         o.channels[key] = { name: typeof v.name === 'string' && v.name ? v.name : key, boost };
       }
     }
-    if (Array.isArray(r.rules)) {
+    if (Array.isArray(r.rules) && !(Number(stored.version) < 4 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
       o.rules = r.rules
         .filter((x) => x && typeof x === 'object')
         .map((x) => ({

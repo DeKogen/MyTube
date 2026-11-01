@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>MyTube</title>
@@ -20,17 +20,17 @@
 </head>
 <body>
   <h1>MyTube</h1>
-  <label class="row"><input type="checkbox" id="enabled"> Расширение включено</label>
-  <button id="pick">Выбрать элемент на этой вкладке <kbd>Alt+Shift+M</kbd></button>
-  <button id="options">Настройки</button>
+  <label class="row"><input type="checkbox" id="enabled"> Extension enabled</label>
+  <button id="pick">Pick an element on this tab <kbd>Alt+Shift+M</kbd></button>
+  <button id="options">Options</button>
   <div class="status" id="status"></div>
   <div id="channel" hidden>
     <div class="name" id="ch-name"></div>
     <div class="status" id="ch-info"></div>
     <div class="btns">
-      <button id="ch-more" title="+20 баллов каждому видео канала">Больше</button>
-      <button id="ch-less" title="−20 баллов каждому видео канала">Меньше</button>
-      <button id="ch-block" class="danger" title="−1000: никогда не показывать">Скрыть</button>
+      <button id="ch-more" title="+20 to every video of this channel">More</button>
+      <button id="ch-less" title="−20 to every video of this channel">Less</button>
+      <button id="ch-block" class="danger" title="−1000: never show">Hide</button>
     </div>
   </div>
   <script src="../src/registry.js"></script>

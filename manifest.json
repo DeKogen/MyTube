@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "MyTube",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Personal YouTube: hides the noise, picks video quality by rules, scores recommendations, skips sponsors.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
-  "permissions": ["storage"],
+  "permissions": ["storage", "alarms"],
   "host_permissions": ["https://www.youtube.com/*", "https://speed.cloudflare.com/*", "https://sponsor.ajay.app/*"],
   "background": { "service_worker": "src/background.js" },
   "action": { "default_popup": "popup/popup.html", "default_title": "MyTube" },
@@ -12,7 +12,7 @@
   "commands": {
     "pick-element": {
       "suggested_key": { "default": "Alt+Shift+M" },
-      "description": "Выбрать элемент на странице YouTube и скрыть его"
+      "description": "Pick an element on the YouTube page and hide it"
     }
   },
   "content_scripts": [

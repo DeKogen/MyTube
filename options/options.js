@@ -1,31 +1,31 @@
 // Options page. Every change is saved immediately.
 
 const QUALITY_OPTIONS = [
-  ['auto', 'Авто (решает YouTube)'],
-  ['fit', 'По размеру плеера (с учётом масштаба экрана)'],
-  ['max', 'Максимум доступного'],
+  ['auto', 'Auto (YouTube decides)'],
+  ['fit', 'Fit the player (screen scale aware)'],
+  ['max', 'Highest available'],
   ['highres', '4320p (8K)'], ['hd2880', '2880p'], ['hd2160', '2160p (4K)'], ['hd1440', '1440p'],
   ['hd1080', '1080p'], ['hd720', '720p'], ['large', '480p'], ['medium', '360p'], ['small', '240p'], ['tiny', '144p'],
 ];
 
 const KEYS = [
-  { k: 'playerHeight', t: 'number', l: 'Высота плеера, px' },
-  { k: 'playerWidth', t: 'number', l: 'Ширина плеера, px' },
-  { k: 'windowHeight', t: 'number', l: 'Высота окна браузера, px' },
-  { k: 'windowWidth', t: 'number', l: 'Ширина окна браузера, px' },
-  { k: 'screenHeight', t: 'number', l: 'Высота экрана, px' },
-  { k: 'screenWidth', t: 'number', l: 'Ширина экрана, px' },
-  { k: 'dpr', t: 'number', l: 'Масштаб экрана (devicePixelRatio)' },
-  { k: 'fullscreen', t: 'bool', l: 'Полноэкранный режим' },
-  { k: 'theater', t: 'bool', l: 'Театральный режим' },
-  { k: 'pip', t: 'bool', l: 'Картинка в картинке' },
-  { k: 'downlink', t: 'number', l: 'Скорость по оценке браузера, Мбит/с (не больше 10, часто занижена)' },
-  { k: 'effectiveType', t: 'enum', l: 'Тип сети по данным браузера', values: ['slow-2g', '2g', '3g', '4g'] },
-  { k: 'saveData', t: 'bool', l: 'В браузере включена экономия трафика' },
-  { k: 'speedMbps', t: 'number', l: 'Замеренная скорость, Мбит/с (нужен замер)' },
-  { k: 'hour', t: 'number', l: 'Час суток, 0–23' },
-  { k: 'live', t: 'bool', l: 'Прямая трансляция' },
-  { k: 'maxAvailable', t: 'number', l: 'Максимальное доступное качество видео, px' },
+  { k: 'playerHeight', t: 'number', l: 'Player height, px' },
+  { k: 'playerWidth', t: 'number', l: 'Player width, px' },
+  { k: 'windowHeight', t: 'number', l: 'Window height, px' },
+  { k: 'windowWidth', t: 'number', l: 'Window width, px' },
+  { k: 'screenHeight', t: 'number', l: 'Screen height, px' },
+  { k: 'screenWidth', t: 'number', l: 'Screen width, px' },
+  { k: 'dpr', t: 'number', l: 'Screen scale (devicePixelRatio)' },
+  { k: 'fullscreen', t: 'bool', l: 'Fullscreen' },
+  { k: 'theater', t: 'bool', l: 'Theater mode' },
+  { k: 'pip', t: 'bool', l: 'Picture in picture' },
+  { k: 'downlink', t: 'number', l: 'Browser-estimated speed, Mbps (capped at 10, often low)' },
+  { k: 'effectiveType', t: 'enum', l: 'Browser-reported network type', values: ['slow-2g', '2g', '3g', '4g'] },
+  { k: 'saveData', t: 'bool', l: 'Browser data saver is on' },
+  { k: 'speedMbps', t: 'number', l: 'Measured speed, Mbps (needs probe)' },
+  { k: 'hour', t: 'number', l: 'Hour of day, 0–23' },
+  { k: 'live', t: 'bool', l: 'Live stream' },
+  { k: 'maxAvailable', t: 'number', l: 'Highest available quality, px' },
 ];
 const KEY_BY = Object.fromEntries(KEYS.map((k) => [k.k, k]));
 
@@ -41,7 +41,7 @@ function save(immediate) {
   clearTimeout(saveTimer);
   const doSave = async () => {
     await mytubeSave(S);
-    $('saved').textContent = 'Сохранено ' + new Date().toLocaleTimeString();
+    $('saved').textContent = 'Saved ' + new Date().toLocaleTimeString();
   };
   if (immediate) return doSave();
   saveTimer = setTimeout(doSave, 300);
@@ -62,23 +62,23 @@ function renderToggle(it) {
   const on = !!S.toggles[it.id];
   const dim = it.requires && !it.requires.every((id) => S.toggles[id]);
   return `<label class="row${dim ? ' dim' : ''}"><input type="checkbox" data-toggle="${it.id}"${on ? ' checked' : ''}>
-    <span><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}${it.words ? `<small>Ищет в бейджах: ${esc(it.words.join(', '))}</small>` : ''}${it.pattern ? `<small>Ищет в бейджах по регулярному выражению: ${esc(it.pattern)}</small>` : ''}${it.css ? `<code>${esc(it.css)}</code>` : ''}${it.action ? '<small>Поведение (не CSS)</small>' : ''}</span></label>`;
+    <span><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}${it.words ? `<small>Matches badges: ${esc(it.words.join(', '))}</small>` : ''}${it.pattern ? `<small>Badge regex: ${esc(it.pattern)}</small>` : ''}${it.css ? `<code>${esc(it.css)}</code>` : ''}${it.action ? '<small>Behaviour (not CSS)</small>' : ''}</span></label>`;
 }
 
 // ---------- custom elements ----------
 function renderCustom() {
   const root = $('custom-list');
   if (!S.custom.length) {
-    root.innerHTML = '<p class="muted">Пока пусто.</p>';
+    root.innerHTML = '<p class="muted">Nothing yet.</p>';
     return;
   }
   root.innerHTML = S.custom
     .map(
       (c, i) => `<div class="custom-item" data-i="${i}">
         <input type="checkbox" data-f="enabled"${c.enabled ? ' checked' : ''}>
-        <input data-f="label" value="${esc(c.label)}" placeholder="Название">
-        <input data-f="selector" value="${esc(c.selector)}" placeholder="Селектор">
-        <button class="icon danger" data-act="del" title="Удалить">✕</button>
+        <input data-f="label" value="${esc(c.label)}" placeholder="Name">
+        <input data-f="selector" value="${esc(c.selector)}" placeholder="Selector">
+        <button class="icon danger" data-act="del" title="Delete">✕</button>
       </div>`
     )
     .join('');
@@ -98,7 +98,7 @@ function valueControl(key, value, keyBy) {
   if (!k || k.t === 'string') return `<input class="val" value="${esc(value)}">`;
   if (k.t === 'bool') {
     const v = String(value) === 'true';
-    return `<select class="val"><option value="true"${v ? ' selected' : ''}>да</option><option value="false"${!v ? ' selected' : ''}>нет</option></select>`;
+    return `<select class="val"><option value="true"${v ? ' selected' : ''}>yes</option><option value="false"${!v ? ' selected' : ''}>no</option></select>`;
   }
   if (k.t === 'enum') {
     return `<select class="val">${k.values.map((v) => `<option value="${v}"${v === value ? ' selected' : ''}>${v}</option>`).join('')}</select>`;
@@ -112,17 +112,17 @@ function renderRules() {
     .map(
       (r, i) => `<div class="rule${r.enabled ? '' : ' off'}" data-r="${i}">
         <div class="head">
-          <input type="checkbox" class="r-enabled"${r.enabled ? ' checked' : ''} title="Включено">
-          <input class="name" value="${esc(r.name)}" placeholder="Название правила">
+          <input type="checkbox" class="r-enabled"${r.enabled ? ' checked' : ''} title="Enabled">
+          <input class="name" value="${esc(r.name)}" placeholder="Rule name">
           ${qualitySelect('r-quality', r.quality)}
           <span>
-            <button class="icon" data-act="up" title="Выше">↑</button>
-            <button class="icon" data-act="down" title="Ниже">↓</button>
-            <button class="icon danger" data-act="del" title="Удалить">✕</button>
+            <button class="icon" data-act="up" title="Up">↑</button>
+            <button class="icon" data-act="down" title="Down">↓</button>
+            <button class="icon danger" data-act="del" title="Delete">✕</button>
           </span>
         </div>
         <div class="conds">${r.when.map((w, j) => renderCond(w, j)).join('')}</div>
-        <div class="foot"><button class="icon" data-act="addcond">+ условие</button></div>
+        <div class="foot"><button class="icon" data-act="addcond">+ condition</button></div>
       </div>`
     )
     .join('');
@@ -143,7 +143,7 @@ function renderCond(w, j, keys, keyBy) {
     <select class="key">${keys.map((k) => `<option value="${k.k}"${k.k === w.key ? ' selected' : ''}>${esc(k.l)}</option>`).join('')}</select>
     <select class="op">${ops.map((o) => `<option${o === w.op ? ' selected' : ''}>${o}</option>`).join('')}</select>
     ${valueControl(w.key, w.value, keyBy)}
-    <button class="icon danger" data-act="delcond" title="Удалить условие">✕</button>
+    <button class="icon danger" data-act="delcond" title="Delete condition">✕</button>
   </div>`;
 }
 
@@ -158,7 +158,7 @@ function defaultCondValue(k) {
 // ---------- recommendations ----------
 const RKEYS = MYTUBE_RECS_KEYS;
 const RKEY_BY = Object.fromEntries(RKEYS.map((k) => [k.k, k]));
-const PAGE_LABELS = { home: 'Главная', subs: 'Подписки', search: 'Поиск', related: 'Справа от видео', channel: 'Страницы каналов', other: 'Остальные страницы' };
+const PAGE_LABELS = { home: 'Home', subs: 'Subscriptions', search: 'Search', related: 'Next to the player', channel: 'Channel pages', other: 'Other pages' };
 let HISTORY = [];
 
 function renderRecsStatic() {
@@ -179,17 +179,17 @@ function renderRecsRules() {
     .map(
       (r, i) => `<div class="rule${r.enabled ? '' : ' off'}" data-r="${i}">
         <div class="head recs">
-          <input type="checkbox" class="r-enabled"${r.enabled ? ' checked' : ''} title="Включено">
-          <input class="name" value="${esc(r.name)}" placeholder="Название правила">
-          <input class="r-score" type="number" step="5" value="${esc(r.score)}" title="Баллы (минус — хуже, плюс — лучше)">
+          <input type="checkbox" class="r-enabled"${r.enabled ? ' checked' : ''} title="Enabled">
+          <input class="name" value="${esc(r.name)}" placeholder="Rule name">
+          <input class="r-score" type="number" step="5" value="${esc(r.score)}" title="Score (negative is worse)">
           <span>
-            <button class="icon" data-act="up" title="Выше">↑</button>
-            <button class="icon" data-act="down" title="Ниже">↓</button>
-            <button class="icon danger" data-act="del" title="Удалить">✕</button>
+            <button class="icon" data-act="up" title="Up">↑</button>
+            <button class="icon" data-act="down" title="Down">↓</button>
+            <button class="icon danger" data-act="del" title="Delete">✕</button>
           </span>
         </div>
         <div class="conds">${r.when.map((w, j) => renderCond(w, j, RKEYS, RKEY_BY)).join('')}</div>
-        <div class="foot"><button class="icon" data-act="addcond">+ условие</button></div>
+        <div class="foot"><button class="icon" data-act="addcond">+ condition</button></div>
       </div>`
     )
     .join('');
@@ -198,15 +198,15 @@ function renderRecsRules() {
 function renderChannels() {
   const entries = Object.entries(S.recs.channels);
   if (!entries.length) {
-    $('r-channels').innerHTML = '<p class="muted">Пока пусто.</p>';
+    $('r-channels').innerHTML = '<p class="muted">Nothing yet.</p>';
     return;
   }
   $('r-channels').innerHTML = entries
     .map(([key, c]) => `<div class="ch-item" data-key="${esc(key)}">
-      <input data-f="name" value="${esc(c.name)}" placeholder="Название">
+      <input data-f="name" value="${esc(c.name)}" placeholder="Name">
       <code>${esc(key)}</code>
       <input data-f="boost" type="number" step="5" value="${esc(c.boost)}">
-      <button class="icon danger" data-act="del" title="Удалить">✕</button>
+      <button class="icon danger" data-act="del" title="Delete">✕</button>
     </div>`)
     .join('');
 }
@@ -215,36 +215,36 @@ function renderProfile() {
   const p = MYTUBE_RECS.buildProfile(HISTORY);
   const chans = Object.values(p.channels).sort((a, b) => b.affinity - a.affinity || b.n - a.n);
   const terms = Object.entries(p.terms).sort((a, b) => b[1].w - a[1].w).slice(0, 30);
-  const fmt = (n) => n.toLocaleString('ru-RU');
+  const fmt = (n) => n.toLocaleString('en-US');
   if (!HISTORY.length) {
-    $('r-profile').innerHTML = '<p class="muted">Истории пока нет: посмотрите несколько видео, и здесь появятся каналы и слова.</p>';
+    $('r-profile').innerHTML = '<p class="muted">No history yet. Watch a few videos and channels and keywords will show up here.</p>';
     return;
   }
-  $('r-profile').innerHTML = `<p class="muted">Записей: ${fmt(HISTORY.length)}, каналов: ${fmt(chans.length)}.</p>
+  $('r-profile').innerHTML = `<p class="muted">Entries: ${fmt(HISTORY.length)}, channels: ${fmt(chans.length)}.</p>
     <div class="profile">
-      <div><h4>Каналы (привязанность / открыто / досматриваю)</h4><table>
+      <div><h4>Channels (affinity / opened / finish)</h4><table>
         ${chans.slice(0, 25).map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${c.affinity}</td><td class="num">${c.n}</td><td class="num">${Math.round(c.completion * 100)} %</td></tr>`).join('')}
-        ${chans.length > 25 ? `<tr><td class="muted" colspan="4">… и ещё ${chans.length - 25}</td></tr>` : ''}
+        ${chans.length > 25 ? `<tr><td class="muted" colspan="4">… and ${chans.length - 25} more</td></tr>` : ''}
       </table></div>
-      <div><h4>Слова из заголовков (вес)</h4><table>
+      <div><h4>Title keywords (weight)</h4><table>
         ${terms.map(([t, v]) => `<tr><td>${esc(v.word)}</td><td class="num">${v.w}</td></tr>`).join('')}
-        ${!terms.length ? '<tr><td class="muted">Пока мало досмотренных видео.</td></tr>' : ''}
+        ${!terms.length ? '<tr><td class="muted">Not enough finished videos yet.</td></tr>' : ''}
       </table></div>
     </div>`;
 }
 
 // ---------- SponsorBlock ----------
 const SB_CATS = [
-  ['sponsor', 'Спонсор', 'Платная реклама внутри видео.'],
-  ['selfpromo', 'Самореклама', 'Мерч, патреон, свои другие видео.'],
-  ['interaction', 'Просьбы подписаться', '«Ставьте лайк, подписывайтесь».'],
-  ['intro', 'Интро', 'Заставка, приветствие без содержания.'],
-  ['outro', 'Концовка', 'Титры, прощание.'],
-  ['preview', 'Превью / рекап', 'Нарезка того, что будет дальше, или пересказ прошлого.'],
-  ['music_offtopic', 'Не музыка', 'В музыкальных видео: всё, что не музыка.'],
-  ['filler', 'Филлер', 'Шутки и болтовня не по теме. Агрессивная категория.'],
+  ['sponsor', 'Sponsor', 'Paid promotion inside the video.'],
+  ['selfpromo', 'Self-promo', 'Merch, Patreon, own other videos.'],
+  ['interaction', 'Subscribe reminders', '"Like and subscribe".'],
+  ['intro', 'Intro', 'Opening animation, greeting without content.'],
+  ['outro', 'Outro', 'Credits, goodbye.'],
+  ['preview', 'Preview / recap', 'What comes next, or a recap of the previous part.'],
+  ['music_offtopic', 'Non-music', 'In music videos: everything that is not music.'],
+  ['filler', 'Filler', 'Off-topic jokes and chatter. Aggressive category.'],
 ];
-const SB_MODES = [['skip', 'пропускать'], ['mute', 'глушить звук'], ['mark', 'только метка'], ['off', 'выключено']];
+const SB_MODES = [['skip', 'skip'], ['mute', 'mute'], ['mark', 'mark only'], ['off', 'off']];
 
 function renderSponsorBlock() {
   const s = S.sponsorblock;
@@ -295,7 +295,7 @@ function bindRecs() {
   });
 
   $('r-rule-add').addEventListener('click', () => {
-    r().rules.push({ enabled: true, name: 'Новое правило', score: -20, when: [{ key: 'title', op: 'contains', value: '' }] });
+    r().rules.push({ enabled: true, name: 'New rule', score: -20, when: [{ key: 'title', op: 'contains', value: '' }] });
     save();
     renderRecsRules();
   });
@@ -387,12 +387,12 @@ function bindRecs() {
     const b = $('r-hist-clear');
     if (!b.dataset.armed) {
       b.dataset.armed = '1';
-      b.textContent = 'Точно очистить? Нажмите ещё раз';
-      setTimeout(() => { delete b.dataset.armed; b.textContent = 'Очистить историю'; }, 4000);
+      b.textContent = 'Really clear? Click again';
+      setTimeout(() => { delete b.dataset.armed; b.textContent = 'Clear history'; }, 4000);
       return;
     }
     delete b.dataset.armed;
-    b.textContent = 'Очистить историю';
+    b.textContent = 'Clear history';
     HISTORY = [];
     await chrome.storage.local.set({ history: [] });
     renderProfile();
@@ -466,8 +466,8 @@ function bind() {
   $('custom-add').addEventListener('click', () => {
     const sel = $('custom-selector').value.trim();
     const err = $('custom-error');
-    if (!sel) { err.textContent = 'Введите селектор.'; return; }
-    if (!selectorOk(sel)) { err.textContent = 'Селектор с ошибкой синтаксиса.'; return; }
+    if (!sel) { err.textContent = 'Enter a selector.'; return; }
+    if (!selectorOk(sel)) { err.textContent = 'Invalid selector syntax.'; return; }
     err.textContent = '';
     S.custom.push({ id: mytubeId(), label: $('custom-label').value.trim() || sel, selector: sel, enabled: true });
     $('custom-label').value = '';
@@ -487,7 +487,7 @@ function bind() {
 
   // rules
   $('rule-add').addEventListener('click', () => {
-    S.quality.rules.push({ enabled: true, name: 'Новое правило', quality: 'hd1080', when: [{ key: 'playerHeight', op: '<', value: 500 }] });
+    S.quality.rules.push({ enabled: true, name: 'New rule', quality: 'hd1080', when: [{ key: 'playerHeight', op: '<', value: 500 }] });
     save();
     renderRules();
   });
@@ -549,7 +549,7 @@ function bind() {
   });
   $('copy').addEventListener('click', async () => {
     await navigator.clipboard.writeText(JSON.stringify(S, null, 2));
-    ioMsg('Скопировано в буфер обмена.', true);
+    ioMsg('Copied to clipboard.', true);
   });
   $('import').addEventListener('click', () => $('import-file').click());
   $('import-file').addEventListener('change', async (e) => {
@@ -558,28 +558,28 @@ function bind() {
     if (!file) return;
     try {
       const obj = JSON.parse(await file.text());
-      if (!obj || typeof obj !== 'object' || !obj.toggles) throw new Error('Это не файл настроек MyTube.');
+      if (!obj || typeof obj !== 'object' || !obj.toggles) throw new Error('Not a MyTube settings file.');
       S = mytubeMerge(obj);
       await save(true);
       renderAll();
-      ioMsg('Импортировано.', true);
+      ioMsg('Imported.', true);
     } catch (err) {
-      ioMsg('Ошибка импорта: ' + err.message, false);
+      ioMsg('Import error: ' + err.message, false);
     }
   });
   $('reset').addEventListener('click', async () => {
     if (!$('reset').dataset.armed) {
       $('reset').dataset.armed = '1';
-      $('reset').textContent = 'Точно сбросить? Нажмите ещё раз';
-      setTimeout(() => { delete $('reset').dataset.armed; $('reset').textContent = 'Сбросить к стандартным'; }, 4000);
+      $('reset').textContent = 'Really reset? Click again';
+      setTimeout(() => { delete $('reset').dataset.armed; $('reset').textContent = 'Reset to defaults'; }, 4000);
       return;
     }
     delete $('reset').dataset.armed;
-    $('reset').textContent = 'Сбросить к стандартным';
+    $('reset').textContent = 'Reset to defaults';
     S = mytubeDefaults();
     await save(true);
     renderAll();
-    ioMsg('Сброшено.', true);
+    ioMsg('Reset.', true);
   });
 }
 

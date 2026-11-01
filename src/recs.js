@@ -12,24 +12,24 @@ const MYTUBE_RECS_STR_OPS = ['contains', '!contains', '~'];
 
 // Condition keys: k — name, t — type (number | bool | string | enum), l — label.
 const MYTUBE_RECS_KEYS = [
-  { k: 'page', t: 'enum', l: 'Страница', values: ['home', 'subs', 'search', 'related', 'channel', 'other'] },
-  { k: 'title', t: 'string', l: 'Заголовок видео' },
-  { k: 'channel', t: 'string', l: 'Название канала' },
-  { k: 'durationMin', t: 'number', l: 'Длительность, минут (нет у эфиров)' },
-  { k: 'views', t: 'number', l: 'Просмотры' },
-  { k: 'ageDays', t: 'number', l: 'Возраст видео, дней' },
-  { k: 'watchedPct', t: 'number', l: 'Просмотрено, % (по полоске на превью)' },
-  { k: 'live', t: 'bool', l: 'Прямой эфир' },
-  { k: 'upcoming', t: 'bool', l: 'Премьера / запланировано' },
+  { k: 'page', t: 'enum', l: 'Page', values: ['home', 'subs', 'search', 'related', 'channel', 'other'] },
+  { k: 'title', t: 'string', l: 'Video title' },
+  { k: 'channel', t: 'string', l: 'Channel name' },
+  { k: 'durationMin', t: 'number', l: 'Duration, minutes (none for live)' },
+  { k: 'views', t: 'number', l: 'Views' },
+  { k: 'ageDays', t: 'number', l: 'Video age, days' },
+  { k: 'watchedPct', t: 'number', l: 'Watched, % (thumbnail progress bar)' },
+  { k: 'live', t: 'bool', l: 'Live stream' },
+  { k: 'upcoming', t: 'bool', l: 'Premiere / scheduled' },
   { k: 'short', t: 'bool', l: 'Shorts' },
-  { k: 'titleLen', t: 'number', l: 'Длина заголовка, символов' },
-  { k: 'capsRatio', t: 'number', l: 'Доля заглавных букв в заголовке, 0–1' },
-  { k: 'exclam', t: 'number', l: 'Сколько «!» в заголовке' },
-  { k: 'emoji', t: 'number', l: 'Сколько эмодзи в заголовке' },
-  { k: 'channelAffinity', t: 'number', l: 'Привязанность к каналу, 0–100 (из истории)' },
-  { k: 'channelWatched', t: 'number', l: 'Сколько видео канала я открывал (из истории)' },
-  { k: 'channelCompletion', t: 'number', l: 'Насколько досматриваю канал, % (из истории)' },
-  { k: 'keywordHits', t: 'number', l: 'Совпадений со словами из моих просмотров' },
+  { k: 'titleLen', t: 'number', l: 'Title length, characters' },
+  { k: 'capsRatio', t: 'number', l: 'Uppercase share in the title, 0–1' },
+  { k: 'exclam', t: 'number', l: 'Number of "!" in the title' },
+  { k: 'emoji', t: 'number', l: 'Number of emoji in the title' },
+  { k: 'channelAffinity', t: 'number', l: 'Channel affinity, 0–100 (from history)' },
+  { k: 'channelWatched', t: 'number', l: 'Channel videos opened (from history)' },
+  { k: 'channelCompletion', t: 'number', l: 'Channel completion, % (from history)' },
+  { k: 'keywordHits', t: 'number', l: 'Matches with my watched-title keywords' },
 ];
 
 const MYTUBE_RECS = (() => {
@@ -365,14 +365,14 @@ const MYTUBE_RECS = (() => {
     const boost = channelBoost(c.channelKey, c.channelName);
     if (boost && boost.boost) {
       total += boost.boost;
-      why.push(`канал: ${boost.boost > 0 ? '+' : ''}${boost.boost}`);
+      why.push(`channel: ${boost.boost > 0 ? '+' : ''}${boost.boost}`);
     }
     for (const r of S.rules || []) {
       if (!r.enabled) continue;
       if (!(r.when || []).every((w) => cmp(ctx[w.key], w.op, w.value))) continue;
       const n = Number(r.score) || 0;
       total += n;
-      why.push(`${r.name || '(без имени)'}: ${n > 0 ? '+' : ''}${n}`);
+      why.push(`${r.name || '(unnamed)'}: ${n > 0 ? '+' : ''}${n}`);
     }
     return { total, why, ctx };
   }
@@ -405,7 +405,7 @@ const MYTUBE_RECS = (() => {
       }
       badge.textContent = (s > 0 ? '+' : '') + s;
       badge.className = 'mytube-score' + (s < 0 ? ' neg' : s > 0 ? ' pos' : '');
-      badge.title = res.why.length ? res.why.join('\n') : 'Ни одно правило не сработало';
+      badge.title = res.why.length ? res.why.join('\n') : 'No rule matched';
     } else {
       if (card.hasAttribute('data-mytube-score')) card.removeAttribute('data-mytube-score');
       if (badge) badge.remove();

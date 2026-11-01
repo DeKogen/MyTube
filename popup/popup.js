@@ -1,5 +1,5 @@
 const QUALITY_LABEL = {
-  auto: 'авто', manual: 'вручную', tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p',
+  auto: 'auto', manual: 'manual', tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p',
   hd1080: '1080p', hd1440: '1440p', hd2160: '2160p', hd2880: '2880p', highres: '4320p',
 };
 
@@ -26,14 +26,14 @@ async function init() {
   $('pick').addEventListener('click', async () => {
     const tab = await activeTab();
     if (!tab || !tab.url || !tab.url.startsWith('https://www.youtube.com/')) {
-      $('status').textContent = 'Откройте вкладку YouTube и нажмите снова.';
+      $('status').textContent = 'Open a YouTube tab and try again.';
       return;
     }
     try {
       await chrome.tabs.sendMessage(tab.id, { type: 'startPicker' });
       window.close();
     } catch (e) {
-      $('status').textContent = 'Перезагрузите вкладку YouTube — скрипт ещё не загружен.';
+      $('status').textContent = 'Reload the YouTube tab, the script is not loaded yet.';
     }
   });
   refreshStatus();
@@ -54,7 +54,7 @@ async function adjustChannel(delta) {
 async function refreshStatus() {
   const tab = await activeTab();
   if (!tab || !tab.url || !tab.url.startsWith('https://www.youtube.com/')) {
-    $('status').textContent = 'Это не вкладка YouTube.';
+    $('status').textContent = 'Not a YouTube tab.';
     return;
   }
   try {
@@ -63,18 +63,18 @@ async function refreshStatus() {
     if (r && r.quality) {
       const q = r.quality;
       text =
-        `Качество: ${QUALITY_LABEL[q.applied] || q.applied}\nПравило: ${q.rule}` +
-        (q.context.playerWidth ? `\nПлеер: ${q.context.playerWidth}×${q.context.playerHeight}` : '') +
-        (q.context.downlink !== null && q.context.downlink !== undefined ? `, сеть ≈ ${q.context.downlink} Мбит/с` : '') +
-        (q.context.speedMbps !== null && q.context.speedMbps !== undefined ? `, замер ${q.context.speedMbps} Мбит/с` : '');
+        `Quality: ${QUALITY_LABEL[q.applied] || q.applied}\nRule: ${q.rule}` +
+        (q.context.playerWidth ? `\nPlayer: ${q.context.playerWidth}×${q.context.playerHeight}` : '') +
+        (q.context.downlink !== null && q.context.downlink !== undefined ? `, network ≈ ${q.context.downlink} Mbps` : '') +
+        (q.context.speedMbps !== null && q.context.speedMbps !== undefined ? `, probe ${q.context.speedMbps} Mbps` : '');
     } else {
-      text = 'Качество ещё не применялось на этой вкладке.';
+      text = 'Quality not applied on this tab yet.';
     }
     if (r && r.recs && r.recs.enabled) {
-      text += `\nКарточек оценено: ${r.recs.scored}, скрыто: ${r.recs.hidden}, затемнено: ${r.recs.dimmed}`;
+      text += `\nCards scored: ${r.recs.scored}, hidden: ${r.recs.hidden}, dimmed: ${r.recs.dimmed}`;
     }
     if (r && r.sponsorblock && r.sponsorblock.videoID) {
-      text += `\nSponsorBlock: сегментов ${r.sponsorblock.segments}, пропущено ${r.sponsorblock.skipped}`;
+      text += `\nSponsorBlock: segments ${r.sponsorblock.segments}, skipped ${r.sponsorblock.skipped}`;
     }
     $('status').textContent = text;
 
@@ -84,12 +84,12 @@ async function refreshStatus() {
     if (ch) {
       $('ch-name').textContent = ch.name || ch.key;
       const parts = [];
-      if (ch.boost) parts.push(`бонус ${ch.boost > 0 ? '+' : ''}${ch.boost}`);
-      if (ch.affinity !== null) parts.push(`привязанность ${ch.affinity}, открыто ${ch.watched}, досматриваю ${ch.completion} %`);
-      $('ch-info').textContent = parts.length ? parts.join(' · ') : 'Канал ещё не встречался в истории.';
+      if (ch.boost) parts.push(`boost ${ch.boost > 0 ? '+' : ''}${ch.boost}`);
+      if (ch.affinity !== null) parts.push(`affinity ${ch.affinity}, opened ${ch.watched}, finish ${ch.completion} %`);
+      $('ch-info').textContent = parts.length ? parts.join(' · ') : 'Channel not in history yet.';
     }
   } catch (e) {
-    $('status').textContent = 'Перезагрузите вкладку YouTube — скрипт ещё не загружен.';
+    $('status').textContent = 'Reload the YouTube tab, the script is not loaded yet.';
   }
 }
 

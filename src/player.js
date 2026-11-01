@@ -134,13 +134,13 @@
 
     const c = context(p, avail);
     let target = cfg.fallback || 'hd1080';
-    let ruleName = 'по умолчанию';
+    let ruleName = 'default';
     for (const r of cfg.rules || []) {
       if (!r.enabled) continue;
       const when = r.when || [];
       if (when.every((w) => cmp(c[w.key], w.op, w.value))) {
         target = r.quality;
-        ruleName = r.name || '(без имени)';
+        ruleName = r.name || '(unnamed)';
         break;
       }
     }
@@ -215,7 +215,7 @@
     if (!item) return;
     manualVideo = currentVideoId();
     if (!manualVideo) return;
-    const info = { rule: 'выбрано вручную в плеере', target: 'manual', applied: 'manual',
+    const info = { rule: 'picked manually in the player', target: 'manual', applied: 'manual',
       context: (window.__mytubeLastQuality && window.__mytubeLastQuality.context) || {}, at: Date.now() };
     window.__mytubeLastQuality = info;
     window.postMessage({ source: 'mytube-player', type: 'applied', info }, '*');
@@ -294,8 +294,8 @@
     outro: '#0202ed', preview: '#008fd6', music_offtopic: '#ff9900', filler: '#7300ff',
   };
   const SB_LABELS = {
-    sponsor: 'спонсор', selfpromo: 'самореклама', interaction: 'просьба подписаться', intro: 'интро',
-    outro: 'концовка', preview: 'превью', music_offtopic: 'не музыка', filler: 'филлер',
+    sponsor: 'sponsor', selfpromo: 'self-promo', interaction: 'subscribe reminder', intro: 'intro',
+    outro: 'outro', preview: 'preview', music_offtopic: 'non-music', filler: 'filler',
   };
   const sb = { cfg: null, videoID: '', segments: [], skipped: new Set(), allowed: new Set(), mutedBy: null, count: 0, toastTimer: 0 };
 
@@ -390,9 +390,9 @@
       host.appendChild(el);
     }
     el.replaceChildren();
-    el.append(`Пропущено: ${SB_LABELS[s.category] || s.category}`);
+    el.append(`Skipped: ${SB_LABELS[s.category] || s.category}`);
     const back = document.createElement('button');
-    back.textContent = 'Вернуть';
+    back.textContent = 'Undo';
     back.style.cssText = 'background:#444;color:#fff;border:0;border-radius:4px;padding:4px 8px;cursor:pointer;font:inherit';
     back.addEventListener('click', (ev) => {
       ev.stopPropagation();

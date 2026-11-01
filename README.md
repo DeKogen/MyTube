@@ -11,6 +11,16 @@ Personal YouTube extension for Vivaldi (any Chromium): hides the noise down to c
 
 After editing files: Reload on the extension card, then reload the YouTube tab.
 
+## Sync between machines
+
+On the other machine clone the repo, load it unpacked, then register the pull task once:
+
+```
+powershell -ExecutionPolicy Bypass -File tools\install-autopull.ps1
+```
+
+It runs `git pull` every 10 minutes without a window. The extension re-reads `manifest.json` from disk every 5 minutes and reloads itself when the version changes, so bump `version` with every push. Open YouTube tabs need a refresh after that. `tools\uninstall-autopull.ps1` removes the task.
+
 ## Layout
 
 | File | Purpose |
@@ -24,6 +34,7 @@ After editing files: Reload on the extension card, then reload the YouTube tab.
 | `options/` | Options page: toggles, custom elements, quality rules, recommendations, SponsorBlock, export/import. |
 | `popup/` | Toolbar popup: on/off, pick element, current quality, channel boost. |
 | `icons/make-icons.py` | Icon generator (retro TV). `python icons/make-icons.py`, needs Pillow. |
+| `tools/` | Auto-pull scheduled task for a second machine. |
 
 ## Add a toggle
 
@@ -31,7 +42,7 @@ In `src/registry.js`:
 
 ```js
 { id: 'c-timestamps', group: 'comments', def: false,
-  label: 'Время публикации у комментариев',
+  label: 'Comment timestamps',
   css: '#comments #published-time-text' },
 ```
 
@@ -69,7 +80,7 @@ Debug in the YouTube tab console (MyTube extension context): `MYTUBE_RECS._.extr
 
 ## SponsorBlock
 
-Segments come from the public [SponsorBlock](https://sponsor.ajay.app) database, queried by the first four hex chars of SHA-256(videoID), so the server cannot tell which video is open. The background fetches, caches for an hour. `player.js` skips, mutes or only marks each category on the progress bar. After a skip a "Пропущено" toast offers undo; seeking back into a skipped segment also disables it until the video changes.
+Segments come from the public [SponsorBlock](https://sponsor.ajay.app) database, queried by the first four hex chars of SHA-256(videoID), so the server cannot tell which video is open. The background fetches, caches for an hour. `player.js` skips, mutes or only marks each category on the progress bar. After a skip a "Skipped" toast offers undo; seeking back into a skipped segment also disables it until the video changes.
 
 Read-only: no voting or submitting.
 

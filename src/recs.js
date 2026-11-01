@@ -417,8 +417,13 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
 
   // 👍 / 👎 on the card: ±20 to the channel boost, saved to settings (content.js re-applies).
   let revealed = false;   // "show hidden" pressed on this page
-  function feedback(key, name, delta) {
+  const log = (type, data) => { if (typeof MYTUBE_LOG !== 'undefined') MYTUBE_LOG.event(type, data); };
+  let navId = 0;
+  const seen = new Set();   // impressions already logged on this page visit
+
+  function feedback(key, name, delta, videoId) {
     if (!key && !name) return;
+    log('feedback', { channelKey: key || nameKey(name), channelName: name, delta, videoId: videoId || '', source: 'card' });
     mytubeLoad().then((s) => {
       const k = key || nameKey(name);
       const prev = s.recs.channels[k];
@@ -441,7 +446,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
         b.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          feedback(fb.dataset.key, fb.dataset.name, delta);
+          feedback(fb.dataset.key, fb.dataset.name, delta, fb.dataset.video);
           b.classList.add('done');
         });
         fb.appendChild(b);
@@ -450,6 +455,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
     }
     fb.dataset.key = c.channelKey || '';
     fb.dataset.name = c.channelName || '';
+    fb.dataset.video = c.id || '';
   }
 
   function applyCard(card, res, page, c) {
@@ -507,6 +513,17 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
       counts.scored++;
       if (state === 'hide') counts.hidden++;
       else if (state === 'dim') counts.dimmed++;
+      const seenKey = navId + '|' + id;
+      if (!seen.has(seenKey) && hit.c.title) {
+        seen.add(seenKey);
+        const c = hit.c;
+        const img = card.querySelector('img');
+        log('impression', {
+          videoId: id, page, pos: counts.scored, title: c.title, channelKey: c.channelKey, channelName: c.channelName,
+          duration: c.duration, views: c.views, ageDays: c.ageDays, watchedPct: c.watchedPct, live: c.live, upcoming: c.upcoming, short: c.short,
+          score: hit.res.total, why: hit.res.why, state: state || 'shown', thumb: img && img.src && !img.src.startsWith('data:') ? img.src : '',
+        });
+      }
     }
     stats = counts;
     updateChip(active && S.hiddenChip ? counts.hidden : 0);
@@ -520,7 +537,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
       chip = document.createElement('button');
       chip.id = 'mytube-chip';
       chip.type = 'button';
-      chip.addEventListener('click', () => { revealed = !revealed; gen++; scan(); });
+      chip.addEventListener('click', () => { revealed = !revealed; log('reveal', { page: pageType(), hidden: stats.hidden, on: revealed }); gen++; scan(); });
       document.documentElement.appendChild(chip);
     }
     chip.textContent = `MyTube: ${n} hidden · ${revealed ? 'hide' : 'show'}`;
@@ -546,7 +563,19 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
     (document.head || document.documentElement).appendChild(el);
   }
 
-  function onNavigate() { revealed = false; schedule(100); }
+  function onNavigate() { revealed = false; navId++; seen.clear(); schedule(100); }
+
+  // Clicks on cards → "click" events with the card's score at the time (attached in startObserver).
+  function onCardClick(e) {
+    const a = e.target && e.target.closest && e.target.closest('a[href*="/watch?v="], a[href^="/shorts/"]');
+    if (!a) return;
+    const card = a.closest(CARD_SEL);
+    if (!card) return;
+    const { id } = videoIdOf(card);
+    if (!id) return;
+    const hit = cache.get(card);
+    log('click', { videoId: id, page: pageType(), score: hit ? hit.res.total : null, state: card.getAttribute('data-mytube-rec') || 'shown', title: hit && hit.c ? hit.c.title : '', channelKey: hit && hit.c ? hit.c.channelKey : '' });
+  }
 
   function startObserver() {
     if (observer) return;
@@ -555,6 +584,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
     if (document.body) start();
     else document.addEventListener('DOMContentLoaded', start, { once: true });
     document.addEventListener('yt-navigate-finish', onNavigate);
+    document.addEventListener('click', onCardClick, true);
   }
 
   function stopObserver() {
@@ -562,6 +592,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
     observer.disconnect();
     observer = null;
     document.removeEventListener('yt-navigate-finish', onNavigate);
+    document.removeEventListener('click', onCardClick, true);
   }
 
   // ---------- watch history ----------
@@ -681,7 +712,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
   }
 
   return {
-    setSettings, recordWatch, status, schedule, buildProfile, normalizeChannelInput, scoreWith, KEYS: MYTUBE_RECS_KEYS,
+    setSettings, recordWatch, status, schedule, buildProfile, normalizeChannelInput, scoreWith, currentChannel, KEYS: MYTUBE_RECS_KEYS,
     // internals, for tests and console debugging
     _: { parseViews, parseAgeDays, tokens, cmp, extract, score, channelKeyFromHref },
   };

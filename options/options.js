@@ -378,6 +378,61 @@ function bindUpdates() {
   $('update').addEventListener('click', checkUpdates);
 }
 
+// ---------- dataset ----------
+function fmtDate(ts) { return ts ? new Date(ts).toLocaleString() : '—'; }
+
+async function renderDatasetStats() {
+  try {
+    const s = await chrome.runtime.sendMessage({ type: 'dataset-stats' });
+    if (!s || s.error) throw new Error('no stats');
+    const types = Object.entries(s.byType).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} ${n.toLocaleString('en-US')}`).join(' · ');
+    $('ds-stats').textContent = `${s.events.toLocaleString('en-US')} events, ${s.videos.toLocaleString('en-US')} videos · ${fmtDate(s.oldest)} → ${fmtDate(s.newest)}` + (types ? `\n${types}` : '');
+  } catch (e) {
+    $('ds-stats').textContent = 'No data yet.';
+  }
+}
+
+function bindDataset() {
+  $('ds-enabled').checked = S.dataset.enabled;
+  $('ds-enabled').addEventListener('change', (e) => { S.dataset.enabled = e.target.checked; save(); });
+  $('ds-export').addEventListener('click', async () => {
+    const msg = $('ds-msg');
+    msg.className = 'error';
+    msg.textContent = 'Exporting…';
+    try {
+      const d = await chrome.runtime.sendMessage({ type: 'dataset-export' });
+      if (!d || d.error) throw new Error('export failed');
+      const lines = [];
+      for (const v of d.videos) lines.push(JSON.stringify({ kind: 'video', ...v }));
+      for (const e of d.events) { const { id, ...rest } = e; lines.push(JSON.stringify({ kind: 'event', ...rest })); }
+      const blob = new Blob([lines.join('\n') + '\n'], { type: 'application/x-ndjson' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'mytube-dataset-' + new Date().toISOString().slice(0, 10) + '.jsonl';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      msg.className = 'error ok';
+      msg.textContent = `Exported ${d.events.length.toLocaleString('en-US')} events and ${d.videos.length.toLocaleString('en-US')} videos.`;
+    } catch (e) {
+      msg.textContent = 'Export failed: ' + e.message;
+    }
+  });
+  $('ds-clear').addEventListener('click', async () => {
+    const b = $('ds-clear');
+    if (!b.dataset.armed) {
+      b.dataset.armed = '1';
+      b.textContent = 'Really clear? Click again';
+      setTimeout(() => { delete b.dataset.armed; b.textContent = 'Clear dataset'; }, 4000);
+      return;
+    }
+    delete b.dataset.armed;
+    b.textContent = 'Clear dataset';
+    await chrome.runtime.sendMessage({ type: 'dataset-clear' });
+    renderDatasetStats();
+  });
+  renderDatasetStats();
+}
+
 function loadHistoryForProfile() {
   chrome.storage.local.get('history', (d) => {
     HISTORY = Array.isArray(d && d.history) ? d.history : [];
@@ -714,6 +769,7 @@ async function init() {
   bindRecs();
   bindSponsorBlock();
   bindUpdates();
+  bindDataset();
   $('nav-version').textContent = 'v' + chrome.runtime.getManifest().version;
   bindPreview();
   loadHistoryForProfile();

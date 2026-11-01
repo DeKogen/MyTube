@@ -103,6 +103,27 @@
       lastQuality = e.data.info;
     } else if (e.data.type === 'watch') {
       MYTUBE_RECS.recordWatch(e.data.rec);
+      MYTUBE_LOG.event('watch_progress', { videoId: e.data.rec.id, watched: e.data.rec.watched, position: e.data.rec.position, rate: e.data.rec.rate });
+    } else if (e.data.type === 'watch-start') {
+      const ch = MYTUBE_RECS.currentChannel ? MYTUBE_RECS.currentChannel(e.data.rec.id) : null;
+      MYTUBE_LOG.event('watch_start', {
+        videoId: e.data.rec.id, title: e.data.rec.title, channelName: (ch && ch.name) || e.data.rec.author, channelKey: (ch && ch.key) || '',
+        fromVideo: nav.lastVideo, fromPage: nav.lastPage, hour: new Date().getHours(),
+      });
+      if (e.data.meta) MYTUBE_LOG.video({ ...e.data.meta, channelKey: (ch && ch.key) || '' });
+      nav.lastVideo = e.data.rec.id;
+    } else if (e.data.type === 'video-meta') {
+      MYTUBE_LOG.video(e.data.meta);
+    } else if (e.data.type === 'watch-end') {
+      const r = e.data.rec;
+      MYTUBE_LOG.event('watch_end', {
+        videoId: r.id, watched: r.watched, duration: r.duration, completion: r.duration ? Math.round((Math.min(r.watched, r.duration) / r.duration) * 100) : null,
+        maxPos: r.maxPos, seeksFwd: r.seeksFwd, seeksBack: r.seeksBack, ended: r.ended, rate: r.rate, wallSec: r.wallSec,
+      });
+    } else if (e.data.type === 'sb-skip') {
+      MYTUBE_LOG.event('sb_skip', e.data.rec);
+    } else if (e.data.type === 'sb-undo') {
+      MYTUBE_LOG.event('sb_undo', e.data.rec);
     }
   });
   // Synchronous channel for page unload (postMessage may not get delivered).
@@ -230,6 +251,7 @@
     applyCss();
     pushToPlayer();
     setupFilters();
+    MYTUBE_LOG.setEnabled(S.enabled && S.dataset.enabled);
     MYTUBE_RECS.setSettings(S.recs, S.enabled);
     syncSponsorBlock();
   });
@@ -240,14 +262,53 @@
     pushToPlayer();
     runActions();
     setupFilters();
+    MYTUBE_LOG.setEnabled(S.enabled && S.dataset.enabled);
     MYTUBE_RECS.setSettings(S.recs, S.enabled);
     syncSponsorBlock();
+    onNavigateLog();
   });
   document.addEventListener('yt-navigate-finish', () => {
     runActions();
     scheduleFilters();
     syncSponsorBlock();
+    onNavigateLog();
   });
+
+  // ---------- dataset events: navigation, search, like/dislike/subscribe ----------
+  const nav = { lastPage: '', lastVideo: '' };
+  function pageKind() {
+    const p = location.pathname;
+    if (p === '/') return 'home';
+    if (p.startsWith('/feed/subscriptions')) return 'subs';
+    if (p.startsWith('/results')) return 'search';
+    if (p.startsWith('/watch')) return 'watch';
+    if (p.startsWith('/@') || p.startsWith('/channel/') || p.startsWith('/c/') || p.startsWith('/user/')) return 'channel';
+    return 'other';
+  }
+  function onNavigateLog() {
+    const kind = pageKind();
+    const data = { page: kind, path: location.pathname };
+    if (kind === 'search') data.query = new URLSearchParams(location.search).get('search_query') || '';
+    if (kind === 'watch') data.videoId = new URLSearchParams(location.search).get('v') || '';
+    if (kind === 'channel') data.channel = location.pathname.split('/').slice(1, 2).join('');
+    MYTUBE_LOG.event('navigate', data);
+    nav.lastPage = kind;
+  }
+  document.addEventListener('click', (e) => {
+    const el = e.target && e.target.closest && e.target.closest('like-button-view-model button, dislike-button-view-model button, #segmented-like-button button, #segmented-dislike-button button, ytd-subscribe-button-renderer button, yt-subscribe-button-view-model button, #subscribe-button button');
+    if (!el || !location.pathname.startsWith('/watch')) return;
+    const videoId = new URLSearchParams(location.search).get('v') || '';
+    const isDislike = !!el.closest('dislike-button-view-model, #segmented-dislike-button');
+    const isLike = !isDislike && !!el.closest('like-button-view-model, #segmented-like-button');
+    const pressed = el.getAttribute('aria-pressed') === 'true';   // state before the click
+    if (isLike || isDislike) {
+      MYTUBE_LOG.event('reaction', { videoId, action: (pressed ? 'un' : '') + (isLike ? 'like' : 'dislike') });
+    } else {
+      const ch = MYTUBE_RECS.currentChannel ? MYTUBE_RECS.currentChannel(videoId) : null;
+      const txt = (el.textContent || '').trim().toLowerCase();
+      MYTUBE_LOG.event('subscribe', { videoId, channelKey: ch ? ch.key : '', channelName: ch ? ch.name : '', action: /subscribed|вы подписаны|подписк/.test(txt) ? 'unsubscribe' : 'subscribe' });
+    }
+  }, true);
 
   // ---------- element picker ----------
   let picker = null;

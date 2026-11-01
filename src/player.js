@@ -236,13 +236,19 @@
   // ---------- watch tracking for recommendations ----------
   // Once a second, accumulate seconds actually played (seeking does not count).
   // Flush to content.js every 30 s and on page unload.
-  let track = { id: '', lastT: null, acc: 0, title: '', author: '', duration: 0 };
+  const newTrack = (id, vd) => ({
+    id, lastT: null, acc: 0, total: 0, title: (vd && vd.title) || '', author: (vd && vd.author) || '', duration: 0,
+    pos: 0, maxPos: 0, rate: 1, seeksFwd: 0, seeksBack: 0, ended: false, startedAt: Date.now(),
+  });
+  let track = newTrack('', null);
 
   function flushWatch(sync) {
     if (track.id && track.acc >= 1) {
+      track.total += track.acc;
       const rec = {
         id: track.id, title: track.title, author: track.author,
         duration: track.duration, watched: Math.round(track.acc),
+        position: Math.round(track.pos), rate: track.rate,
       };
       if (sync) document.dispatchEvent(new CustomEvent('mytube-watch', { detail: JSON.stringify(rec) }));
       else window.postMessage({ source: 'mytube-player', type: 'watch', rec }, '*');
@@ -250,18 +256,57 @@
     track.acc = 0;
   }
 
+  // Full metadata of the current video from the player response, for the dataset.
+  function videoMeta(p, id) {
+    let pr = null;
+    try { pr = p.getPlayerResponse ? p.getPlayerResponse() : null; } catch (e) { /* no API */ }
+    if (!pr || !pr.videoDetails || pr.videoDetails.videoId !== id) {
+      const init = window.ytInitialPlayerResponse;
+      pr = init && init.videoDetails && init.videoDetails.videoId === id ? init : null;
+    }
+    if (!pr) return null;
+    const vd = pr.videoDetails || {};
+    const mf = (pr.microformat && pr.microformat.playerMicroformatRenderer) || {};
+    return {
+      id, title: vd.title || '', channelId: vd.channelId || '', channelName: vd.author || '',
+      duration: Number(vd.lengthSeconds) || 0, viewCount: Number(vd.viewCount) || null,
+      keywords: Array.isArray(vd.keywords) ? vd.keywords.slice(0, 50) : [],
+      description: String(vd.shortDescription || '').slice(0, 2000),
+      category: mf.category || '', publishDate: mf.publishDate || '', isLive: !!vd.isLiveContent,
+      familySafe: mf.isFamilySafe !== false,
+    };
+  }
+
+  function endWatch() {
+    if (!track.id) return;
+    flushWatch();
+    window.postMessage({
+      source: 'mytube-player', type: 'watch-end',
+      rec: {
+        id: track.id, watched: Math.round(track.total), duration: track.duration, maxPos: Math.round(track.maxPos),
+        seeksFwd: track.seeksFwd, seeksBack: track.seeksBack, ended: track.ended, rate: track.rate,
+        startedAt: track.startedAt, wallSec: Math.round((Date.now() - track.startedAt) / 1000),
+      },
+    }, '*');
+  }
+
   function tickWatch() {
     const p = player();
     if (!p || typeof p.getPlayerState !== 'function') {
-      if (track.id) { flushWatch(); track.id = ''; }
+      if (track.id) { endWatch(); track = newTrack('', null); }
       return;
     }
     let vd = {};
     try { vd = p.getVideoData() || {}; } catch (e) { /* no data */ }
     const id = vd.video_id || '';
     if (id !== track.id) {
-      flushWatch();
-      track = { id, lastT: null, acc: 0, title: vd.title || '', author: vd.author || '', duration: 0 };
+      endWatch();
+      track = newTrack(id, vd);
+      if (id) {
+        const meta = videoMeta(p, id);
+        window.postMessage({ source: 'mytube-player', type: 'watch-start', rec: { id, title: vd.title || '', author: vd.author || '' }, meta }, '*');
+        if (!meta) setTimeout(() => { const m = videoMeta(player(), id); if (m) window.postMessage({ source: 'mytube-player', type: 'video-meta', meta: m }, '*'); }, 2500);
+      }
     }
     if (!id) return;
     if (!track.title && vd.title) track.title = vd.title;
@@ -270,6 +315,17 @@
     let state = -1;
     let t = null;
     try { state = p.getPlayerState(); t = p.getCurrentTime(); } catch (e) { /* no data */ }
+    if (typeof t === 'number') {
+      if (track.lastT !== null) {
+        const dt = t - track.lastT;
+        if (dt > 3) track.seeksFwd++;
+        else if (dt < -1) track.seeksBack++;
+      }
+      track.pos = t;
+      if (t > track.maxPos) track.maxPos = t;
+    }
+    if (state === 0) track.ended = true;
+    try { const r = p.getPlaybackRate(); if (r > 0) track.rate = r; } catch (e) { /* no API */ }
     if (state === 1 && typeof t === 'number') {
       if (track.lastT !== null) {
         const dt = t - track.lastT;
@@ -277,7 +333,7 @@
       }
       track.lastT = t;
     } else {
-      track.lastT = null;
+      track.lastT = typeof t === 'number' ? t : null;
     }
   }
 
@@ -353,6 +409,7 @@
         sb.count++;
         sbToast(s);
         sbReport();
+        window.postMessage({ source: 'mytube-player', type: 'sb-skip', rec: { id: sb.videoID, category: s.category, start: s.start, end: s.end, uuid: s.uuid } }, '*');
         return;
       }
       if (mode === 'mute') mute = true;
@@ -400,6 +457,7 @@
       sb.allowed.add(s.uuid);
       if (v) v.currentTime = s.start;
       el.remove();
+      window.postMessage({ source: 'mytube-player', type: 'sb-undo', rec: { id: sb.videoID, category: s.category, uuid: s.uuid } }, '*');
     });
     el.appendChild(back);
     el.style.opacity = '1';

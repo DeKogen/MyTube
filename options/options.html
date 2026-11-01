@@ -14,7 +14,8 @@
     <a href="#quality" data-ch="10">Quality</a>
     <a href="#recs" data-ch="11">Recommendations</a>
     <a href="#sb" data-ch="12">SponsorBlock</a>
-    <a href="#io" data-ch="13">Export / import</a>
+    <a href="#dataset" data-ch="13">Dataset</a>
+    <a href="#io" data-ch="14">Export / import</a>
     <div class="saved" id="saved"></div>
   </nav>
 
@@ -137,6 +138,18 @@
       <div id="sb-categories"></div>
       <div class="inline"><label>Server</label><input id="sb-server" size="40"></div>
       <p class="muted small">Another host must be added to <code>host_permissions</code> in manifest.json.</p>
+    </section>
+
+    <section id="dataset" class="card" data-scene="home">
+      <h2>Dataset</h2>
+      <p class="muted">Detailed event log for a future model: impressions with scores, clicks, watch sessions with seeks and completion, full video metadata, reactions, subscriptions, SponsorBlock skips, searches. Stored in the extension's own IndexedDB, never sent anywhere. Schema in <code>docs/DATASET.md</code>.</p>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="ds-enabled"><i></i></span><span class="text"><b>Collect events</b></span></label>
+      <div id="ds-stats" class="muted">…</div>
+      <div class="btns">
+        <button id="ds-export">Download dataset (JSONL)</button>
+        <button id="ds-clear" class="danger">Clear dataset</button>
+      </div>
+      <div class="error" id="ds-msg"></div>
     </section>
 
     <section id="io" class="card" data-scene="home">

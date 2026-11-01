@@ -32,7 +32,8 @@ Optional: `-AutoPull` also registers a scheduled task that pulls at logon, on se
 | `src/content.js` | Hides elements via CSS, runs behavioural toggles, element picker. |
 | `src/recs.js` | Recommendation engine: parses cards, scores them, builds the history profile. |
 | `src/player.js` | Page context: quality rules, player API, watch tracking, SponsorBlock. |
-| `src/background.js` | Hotkey, speed probe, SponsorBlock requests. |
+| `src/datalog.js` | Event log for a future model (batches events to the background). |
+| `src/background.js` | Hotkey, speed probe, SponsorBlock requests, dataset store (IndexedDB). |
 | `options/` | Options page: toggles, custom elements, quality rules, recommendations, SponsorBlock, export/import. `preview.js` renders the TV preview: schematic YouTube pages that react to toggles, a quality rule simulator, scored sample cards, a SponsorBlock bar. |
 | `popup/` | Toolbar popup: on/off, pick element, current quality, channel boost. |
 | `icons/make-icons.py` | Icon generator (retro TV). `python icons/make-icons.py`, needs Pillow. |
@@ -91,6 +92,10 @@ Signals added for this:
 History is not part of the settings export; it has its own download and clear buttons.
 
 Debug in the YouTube tab console (MyTube extension context): `MYTUBE_RECS._.extract(document.querySelector('ytd-rich-item-renderer'))`.
+
+## Dataset
+
+Everything you do is logged locally for a future model: impressions with the engine's score, clicks, watch sessions (seconds played, seeks, completion, speed), full video metadata (description, keywords, category), likes, subscriptions, SponsorBlock skips, searches. Options → Dataset exports it as JSON Lines. Schema: [docs/DATASET.md](docs/DATASET.md).
 
 ## SponsorBlock
 

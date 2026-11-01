@@ -48,8 +48,100 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     );
     return true;
   }
+  if (msg.type === 'log') { addEvents(msg.events || []).then(() => reply({ ok: true }), () => reply({ error: true })); return true; }
+  if (msg.type === 'video') { putVideo(msg.video).then(() => reply({ ok: true }), () => reply({ error: true })); return true; }
+  if (msg.type === 'dataset-stats') { datasetStats().then(reply, () => reply({ error: true })); return true; }
+  if (msg.type === 'dataset-export') { datasetExport().then(reply, () => reply({ error: true })); return true; }
+  if (msg.type === 'dataset-clear') { datasetClear().then(() => reply({ ok: true }), () => reply({ error: true })); return true; }
   return false;
 });
+
+// ---------- dataset (IndexedDB) ----------
+const DATASET_MAX = 200000;   // events kept; oldest are trimmed beyond this
+let dbPromise = null;
+
+function db() {
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open('mytube-data', 1);
+      req.onupgradeneeded = () => {
+        const d = req.result;
+        const ev = d.createObjectStore('events', { keyPath: 'id', autoIncrement: true });
+        ev.createIndex('ts', 'ts');
+        ev.createIndex('type', 'type');
+        d.createObjectStore('videos', { keyPath: 'id' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => { dbPromise = null; reject(req.error); };
+    });
+  }
+  return dbPromise;
+}
+
+function request(r) {
+  return new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+}
+
+async function addEvents(events) {
+  if (!events.length) return;
+  const d = await db();
+  const t = d.transaction('events', 'readwrite');
+  const s = t.objectStore('events');
+  for (const e of events) if (e && typeof e === 'object' && e.type) s.add(e);
+  await new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); });
+  const n = await request(d.transaction('events').objectStore('events').count());
+  if (n > DATASET_MAX) await trimEvents(d, n - DATASET_MAX + 10000);
+}
+
+function trimEvents(d, n) {
+  return new Promise((resolve, reject) => {
+    const t = d.transaction('events', 'readwrite');
+    const cur = t.objectStore('events').index('ts').openCursor();
+    let left = n;
+    cur.onsuccess = () => {
+      const c = cur.result;
+      if (!c || left-- <= 0) return;
+      c.delete();
+      c.continue();
+    };
+    t.oncomplete = resolve;
+    t.onerror = () => reject(t.error);
+  });
+}
+
+async function putVideo(v) {
+  if (!v || !v.id) return;
+  const d = await db();
+  const t = d.transaction('videos', 'readwrite');
+  const s = t.objectStore('videos');
+  const prev = await request(s.get(v.id));
+  s.put({ ...(prev || {}), ...v, updatedAt: Date.now() });
+  await new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); });
+}
+
+async function datasetStats() {
+  const d = await db();
+  const events = await request(d.transaction('events').objectStore('events').getAll());
+  const videos = await request(d.transaction('videos').objectStore('videos').count());
+  const byType = {};
+  for (const e of events) byType[e.type] = (byType[e.type] || 0) + 1;
+  return { events: events.length, videos, byType, oldest: events.length ? events[0].ts : null, newest: events.length ? events[events.length - 1].ts : null };
+}
+
+async function datasetExport() {
+  const d = await db();
+  const events = await request(d.transaction('events').objectStore('events').getAll());
+  const videos = await request(d.transaction('videos').objectStore('videos').getAll());
+  return { events, videos };
+}
+
+async function datasetClear() {
+  const d = await db();
+  const t = d.transaction(['events', 'videos'], 'readwrite');
+  t.objectStore('events').clear();
+  t.objectStore('videos').clear();
+  await new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); });
+}
 
 // SponsorBlock: query by the first 4 hex chars of SHA-256(videoID) so the server cannot tell
 // which video is being watched. Cached in session storage for an hour.

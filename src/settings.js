@@ -42,6 +42,7 @@ function mytubeDefaults() {
         ttlMinutes: 10,
       },
     },
+    dataset: { enabled: true },
     sponsorblock: {
       enabled: true,
       server: 'https://sponsor.ajay.app',
@@ -211,6 +212,8 @@ function mytubeMerge(stored) {
       if (ttl > 0) oq.probe.ttlMinutes = ttl;
     }
   }
+
+  if (stored.dataset && typeof stored.dataset === 'object' && typeof stored.dataset.enabled === 'boolean') out.dataset.enabled = stored.dataset.enabled;
 
   const sb = stored.sponsorblock;
   if (sb && typeof sb === 'object') {

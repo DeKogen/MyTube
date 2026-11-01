@@ -1,7 +1,7 @@
 // Shared settings helpers: defaults, merge, load, save.
 // Used by content.js, options, popup and background (via importScripts).
 
-const MYTUBE_SETTINGS_VERSION = 4;
+const MYTUBE_SETTINGS_VERSION = 5;
 const MYTUBE_OPS = ['<', '<=', '>', '>=', '=', '!='];
 
 function mytubeId() {
@@ -130,6 +130,8 @@ function mytubeMerge(stored) {
     for (const id of Object.keys(out.toggles)) {
       if (typeof stored.toggles[id] === 'boolean') out.toggles[id] = stored.toggles[id];
     }
+    // Migration from version < 5: live streams are hidden by default now.
+    if (Number(stored.version) < 5) out.toggles['live-items'] = true;
   }
 
   if (Array.isArray(stored.custom)) {

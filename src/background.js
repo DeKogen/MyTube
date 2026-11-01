@@ -7,9 +7,9 @@ chrome.runtime.onInstalled.addListener(async () => {
   await mytubeSave(s);
 });
 
-// Self-update for the unpacked install: every 5 minutes re-read manifest.json from disk
+// Self-update for the unpacked install: every 15 minutes re-read manifest.json from disk
 // and reload the extension when the version differs (files are pulled by tools/pull.vbs).
-chrome.alarms.create('update-check', { periodInMinutes: 5 });
+chrome.alarms.create('update-check', { periodInMinutes: 15 });
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== 'update-check') return;
   try {

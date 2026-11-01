@@ -19,7 +19,7 @@ On the other machine clone the repo, load it unpacked, then register the pull ta
 powershell -ExecutionPolicy Bypass -File tools\install-autopull.ps1
 ```
 
-It runs `git pull` every 10 minutes without a window. The extension re-reads `manifest.json` from disk every 5 minutes and reloads itself when the version changes, so bump `version` with every push. Open YouTube tabs need a refresh after that. `tools\uninstall-autopull.ps1` removes the task.
+It runs `git pull` without a window at logon, on session unlock and once a day. If you want it instantly on every push, sync the folder with Syncthing or OneDrive instead and skip git on that machine. The extension re-reads `manifest.json` from disk every 15 minutes and reloads itself when the version changes, so bump `version` with every push. Open YouTube tabs need a refresh after that. `tools\uninstall-autopull.ps1` removes the task.
 
 ## Layout
 

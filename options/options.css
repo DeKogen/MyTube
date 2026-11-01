@@ -99,6 +99,12 @@ button.icon { padding: 4px 8px; }
 .profile td:first-child { font-family: inherit; color: var(--text); white-space: normal; }
 .profile td.num { text-align: right; white-space: nowrap; color: var(--muted); }
 .sb-cat select { width: 150px; }
+.lists { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 8px; }
+.lists label { display: flex; flex-direction: column; gap: 4px; }
+.lists label small { color: var(--muted); }
+.lists textarea { background: #110d0c; color: var(--text); border: 1px solid #3f322e; border-radius: 8px; padding: 6px 9px; font: 13px/1.4 system-ui, "Segoe UI", Arial, sans-serif; resize: vertical; }
+.lists textarea:focus { outline: none; border-color: var(--accent); }
+@media (max-width: 1000px) { .lists { grid-template-columns: 1fr; } }
 pre#update-log { background: #110d0c; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; max-height: 200px; overflow: auto; }
 table { border-collapse: collapse; margin-top: 8px; font-size: 13px; }
 td { padding: 4px 10px 4px 0; vertical-align: top; border-bottom: 1px solid var(--line); }

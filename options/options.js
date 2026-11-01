@@ -226,6 +226,13 @@ function renderRecsStatic() {
   $('r-learn').checked = r.learn.enabled;
   $('r-pages').innerHTML = '<div class="pages">' + Object.keys(r.pages).map((p) =>
     `<label class="toggle">${switchHtml(`data-page="${p}"`, r.pages[p])}<span class="text">${esc(PAGE_LABELS[p] || p)}</span></label>`).join('') + '</div>';
+  $('r-only').innerHTML = '<div class="pages">' + Object.keys(r.onlyPositive).map((p) =>
+    `<label class="toggle">${switchHtml(`data-only="${p}"`, r.onlyPositive[p])}<span class="text">${esc(PAGE_LABELS[p] || p)}</span></label>`).join('') + '</div>';
+  $('r-chip').checked = r.hiddenChip;
+  $('r-feedback').checked = r.feedback;
+  $('r-interests').value = r.interests.join('\n');
+  $('r-avoid').value = r.avoid.join('\n');
+  $('r-bait').value = r.baitWords.join('\n');
   $('r-keys-table').innerHTML = RKEYS.map((k) => `<tr><td>${k.k}</td><td>${esc(k.l)}${k.values ? ` (${k.values.join(', ')})` : ''}</td></tr>`).join('');
 }
 
@@ -271,6 +278,7 @@ function renderProfile() {
   MYTUBE_PREVIEW.update(S, p);
   const chans = Object.values(p.channels).sort((a, b) => b.affinity - a.affinity || b.n - a.n);
   const terms = Object.entries(p.terms).sort((a, b) => b[1].w - a[1].w).slice(0, 30);
+  const regret = Object.entries(p.regret || {}).sort((a, b) => b[1].w - a[1].w).slice(0, 20);
   const fmt = (n) => n.toLocaleString('en-US');
   if (!HISTORY.length) {
     $('r-profile').innerHTML = '<p class="muted">No history yet. Watch a few videos and channels and keywords will show up here.</p>';
@@ -285,6 +293,10 @@ function renderProfile() {
       <div><h4>Title keywords (weight)</h4><table>
         ${terms.map(([t, v]) => `<tr><td>${esc(v.word)}</td><td class="num">${v.w}</td></tr>`).join('')}
         ${!terms.length ? '<tr><td class="muted">Not enough finished videos yet.</td></tr>' : ''}
+      </table>
+      <h4 style="margin-top:14px">Words I bail on (weight)</h4><table>
+        ${regret.map(([t, v]) => `<tr><td>${esc(v.word)}</td><td class="num">${v.w}</td></tr>`).join('')}
+        ${!regret.length ? '<tr><td class="muted">No abandoned videos yet.</td></tr>' : ''}
       </table></div>
     </div>`;
 }
@@ -387,6 +399,18 @@ function bindRecs() {
     r().pages[p] = e.target.checked;
     save();
   });
+  $('r-only').addEventListener('change', (e) => {
+    const p = e.target.dataset.only;
+    if (!p) return;
+    r().onlyPositive[p] = e.target.checked;
+    save();
+  });
+  $('r-chip').addEventListener('change', (e) => { r().hiddenChip = e.target.checked; save(); });
+  $('r-feedback').addEventListener('change', (e) => { r().feedback = e.target.checked; save(); });
+  const listOf = (el) => el.value.split(/\r?\n|,/).map((w) => w.trim()).filter(Boolean);
+  $('r-interests').addEventListener('input', (e) => { r().interests = listOf(e.target); save(); });
+  $('r-avoid').addEventListener('input', (e) => { r().avoid = listOf(e.target); save(); });
+  $('r-bait').addEventListener('input', (e) => { r().baitWords = listOf(e.target); save(); });
 
   $('r-rule-add').addEventListener('click', () => {
     r().rules.push({ enabled: true, name: 'New rule', score: -20, when: [{ key: 'title', op: 'contains', value: '' }] });

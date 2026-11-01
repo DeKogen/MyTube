@@ -76,6 +76,18 @@ Signals:
 
 Text keys support `contains`, `!contains` and `~` (regex).
 
+### Discovery
+
+Home is the discovery feed: it is no longer hidden or redirected by default. In allow-list mode (on for Home and the related column by default) a card is shown only when its score is positive, so it needs a reason: a channel you finish, a match with your interests list, a new channel on your topics. Everything else is hidden; a chip in the corner shows "N hidden · show" and reveals them dimmed.
+
+Signals added for this:
+
+- **Interests / Avoid lists** in options → `interestHits`, `avoidHits`.
+- **Bait words** list (editable, ru/en) → `baitHits`.
+- **Regret learning**: a video opened and abandoned within 90 s marks its title words as "regret" terms → `regretHits`.
+- `viewsPerDay` for "viral from a channel I never watched".
+- 👍 / 👎 on card hover: ±20 to the channel boost.
+
 History is not part of the settings export; it has its own download and clear buttons.
 
 Debug in the YouTube tab console (MyTube extension context): `MYTUBE_RECS._.extract(document.querySelector('ytd-rich-item-renderer'))`.

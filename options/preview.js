@@ -38,7 +38,9 @@ const MYTUBE_PREVIEW = (() => {
       h('div', 'yt-gi on', 'Home'),
       t('shorts-nav', 'div', 'yt-gi', 'Shorts'),
       h('div', 'yt-gi', 'Subscriptions'),
-      t('guide-extra', 'div', 'yt-gsec', null, [h('b', null, 'Explore'), h('div', 'yt-gi', 'Trending'), h('div', 'yt-gi', 'Music'), h('b', null, 'More from YouTube'), h('div', 'yt-gi', 'Premium')]),
+      t('guide-explore', 'div', 'yt-gsec', null, [h('b', null, 'Explore'), h('div', 'yt-gi', 'Trending'), h('div', 'yt-gi', 'Music'), h('div', 'yt-gi', 'Gaming')]),
+      t('guide-more', 'div', 'yt-gsec', null, [h('b', null, 'More from YouTube'), h('div', 'yt-gi', 'Premium'), h('div', 'yt-gi', 'Studio'), h('div', 'yt-gi', 'Music'), h('div', 'yt-gi', 'Kids')]),
+      t('guide-extra', 'div', 'yt-gsec', null, [h('div', 'yt-gi', 'Settings'), h('div', 'yt-gi', 'Help'), h('div', 'yt-gi', 'Send feedback')]),
     ]);
   }
 
@@ -284,7 +286,8 @@ const MYTUBE_PREVIEW = (() => {
     for (const c of SAMPLE) {
       const res = MYTUBE_RECS.scoreWith(r, c, 'home', profile);
       const s = res.total;
-      const state = !r.enabled ? '' : s < r.hideBelow ? 'hide' : s < r.dimBelow ? 'dim' : '';
+      let state = !r.enabled ? '' : s < r.hideBelow ? 'hide' : s < r.dimBelow ? 'dim' : '';
+      if (r.enabled && r.onlyPositive && r.onlyPositive.home && s <= 0) { state = 'hide'; if (!res.why.length) res.why.push('no positive reason'); }
       const el = card({ title: c.title, ch: c.channelName, dur: fmtDur(c.duration), badge: c.live ? 'LIVE' : '', badgeCls: 'live', meta: `${fmtViews(c.views)} · ${fmtAge(c.ageDays)}`, progress: c.watchedPct });
       el.classList.add('rc');
       if (state) el.classList.add('rc-' + state);

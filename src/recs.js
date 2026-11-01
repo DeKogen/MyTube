@@ -30,6 +30,11 @@ const MYTUBE_RECS_KEYS = [
   { k: 'channelWatched', t: 'number', l: 'Channel videos opened (from history)' },
   { k: 'channelCompletion', t: 'number', l: 'Channel completion, % (from history)' },
   { k: 'keywordHits', t: 'number', l: 'Matches with my watched-title keywords' },
+  { k: 'regretHits', t: 'number', l: 'Matches with titles of videos I bailed on' },
+  { k: 'interestHits', t: 'number', l: 'Matches with my interests list' },
+  { k: 'avoidHits', t: 'number', l: 'Matches with my avoid list' },
+  { k: 'baitHits', t: 'number', l: 'Matches with the bait words list' },
+  { k: 'viewsPerDay', t: 'number', l: 'Views per day since upload' },
 ];
 
 const MYTUBE_RECS = (() => {
@@ -55,6 +60,14 @@ const MYTUBE_RECS = (() => {
 .mytube-score{position:absolute;top:6px;left:6px;z-index:10;background:rgba(30,30,30,.85);color:#fff;font:600 11px/1 system-ui,Segoe UI,sans-serif;padding:4px 6px;border-radius:4px;cursor:help;white-space:pre}
 .mytube-score.neg{background:rgba(170,40,40,.9)}
 .mytube-score.pos{background:rgba(40,130,70,.9)}
+.mytube-fb{position:absolute;top:6px;right:6px;z-index:10;display:flex;gap:4px;opacity:0;transition:opacity .15s}
+ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-grid-video-renderer:hover>.mytube-fb,yt-lockup-view-model:hover>.mytube-fb{opacity:1}
+.mytube-fb button{background:rgba(30,30,30,.85);color:#fff;border:0;border-radius:4px;padding:3px 5px;font-size:12px;cursor:pointer;line-height:1}
+.mytube-fb button:hover{background:rgba(60,60,60,.95)}
+.mytube-fb button.done{outline:2px solid #f0b53c}
+#mytube-chip{position:fixed;left:16px;bottom:16px;z-index:2147483000;background:rgba(20,20,20,.92);color:#ddd;border:1px solid #444;border-radius:16px;padding:6px 12px;font:12px system-ui,Segoe UI,sans-serif;cursor:pointer}
+#mytube-chip:hover{background:#333}
+#mytube-chip.on{border-color:#f0b53c;color:#f0b53c}
 `;
 
   let S = null;              // settings.recs
@@ -183,6 +196,7 @@ const MYTUBE_RECS = (() => {
     const channels = {};
     const byName = {};
     const terms = {};
+    const regretRaw = {};
     const examples = {};
     for (const h of hist) {
       if (!h || !h.id) continue;
@@ -198,11 +212,12 @@ const MYTUBE_RECS = (() => {
         if (h.at > c.last) c.last = h.at;
         if (h.author) { c.name = h.author; byName[h.author.toLowerCase()] = key; }
       }
+      const example = (t) => { if (!examples[t]) examples[t] = String(h.title).toLowerCase().split(/[^\p{L}\p{N}]+/u).find((x) => x.startsWith(t)) || t; };
       if (comp >= 0.5) {
-        for (const t of tokens(h.title)) {
-          terms[t] = (terms[t] || 0) + w;
-          if (!examples[t]) examples[t] = String(h.title).toLowerCase().split(/[^\p{L}\p{N}]+/u).find((x) => x.startsWith(t)) || t;
-        }
+        for (const t of tokens(h.title)) { terms[t] = (terms[t] || 0) + w; example(t); }
+      } else if (comp < 0.15 && h.watched < 90 && h.duration >= 180) {
+        // opened and abandoned within 90 s: a "regret" signal for these title words
+        for (const t of tokens(h.title)) { regretRaw[t] = (regretRaw[t] || 0) + w; example(t); }
       }
     }
     for (const c of Object.values(channels)) {
@@ -211,7 +226,12 @@ const MYTUBE_RECS = (() => {
     }
     const keep = {};
     for (const [t, w] of Object.entries(terms)) if (w >= TERM_MIN_WEIGHT) keep[t] = { w: Math.round(w * 10) / 10, word: examples[t] };
-    return { channels, byName, terms: keep, count: hist.length };
+    const regret = {};
+    for (const [t, w] of Object.entries(regretRaw)) {
+      const net = w - (terms[t] || 0);
+      if (net >= 1) regret[t] = { w: Math.round(net * 10) / 10, word: examples[t] };
+    }
+    return { channels, byName, terms: keep, regret, count: hist.length };
   }
 
   function rebuildProfile() {
@@ -339,9 +359,20 @@ const MYTUBE_RECS = (() => {
   function score(c, page) {
     const prof = channelProfile(c.channelKey, c.channelName);
     let hits = 0;
-    for (const t of tokens(c.title)) if (profile.terms[t]) hits++;
+    let regretHits = 0;
+    for (const t of tokens(c.title)) {
+      if (profile.terms[t]) hits++;
+      if (profile.regret && profile.regret[t]) regretHits++;
+    }
+    const lower = c.title.toLowerCase();
+    const countList = (list) => (list || []).reduce((n, w) => (w && lower.includes(String(w).toLowerCase()) ? n + 1 : n), 0);
     const ctx = {
       page,
+      interestHits: countList(S.interests),
+      avoidHits: countList(S.avoid),
+      baitHits: countList(S.baitWords),
+      regretHits,
+      viewsPerDay: c.views === null || c.ageDays === null ? null : Math.round(c.views / Math.max(c.ageDays, 0.1)),
       title: c.title,
       channel: c.channelName,
       durationMin: c.duration === null ? null : Math.round((c.duration / 60) * 10) / 10,
@@ -381,15 +412,55 @@ const MYTUBE_RECS = (() => {
     if (card.hasAttribute('data-mytube-rec')) card.removeAttribute('data-mytube-rec');
     if (card.hasAttribute('data-mytube-score')) card.removeAttribute('data-mytube-score');
     if (card.style.order) card.style.order = '';
-    const b = card.querySelector(':scope > .mytube-score');
-    if (b) b.remove();
+    for (const b of card.querySelectorAll(':scope > .mytube-score, :scope > .mytube-fb')) b.remove();
   }
 
-  function applyCard(card, res, page) {
+  // 👍 / 👎 on the card: ±20 to the channel boost, saved to settings (content.js re-applies).
+  let revealed = false;   // "show hidden" pressed on this page
+  function feedback(key, name, delta) {
+    if (!key && !name) return;
+    mytubeLoad().then((s) => {
+      const k = key || nameKey(name);
+      const prev = s.recs.channels[k];
+      s.recs.channels[k] = { name: name || k, boost: (prev ? prev.boost : 0) + delta };
+      return mytubeSave(s);
+    });
+  }
+
+  function ensureFeedback(card, c) {
+    let fb = card.querySelector(':scope > .mytube-fb');
+    if (!S.feedback) { if (fb) fb.remove(); return; }
+    if (!fb) {
+      fb = document.createElement('span');
+      fb.className = 'mytube-fb';
+      for (const [txt, delta, title] of [['👍', 20, 'More from this channel (+20)'], ['👎', -20, 'Less from this channel (−20)']]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = txt;
+        b.title = title;
+        b.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          feedback(fb.dataset.key, fb.dataset.name, delta);
+          b.classList.add('done');
+        });
+        fb.appendChild(b);
+      }
+      card.appendChild(fb);
+    }
+    fb.dataset.key = c.channelKey || '';
+    fb.dataset.name = c.channelName || '';
+  }
+
+  function applyCard(card, res, page, c) {
     const s = res.total;
-    const state = s < S.hideBelow ? 'hide' : s < S.dimBelow ? 'dim' : '';
-    if (state) card.setAttribute('data-mytube-rec', state);
+    const gate = S.onlyPositive && S.onlyPositive[page];
+    let state = s < S.hideBelow ? 'hide' : s < S.dimBelow ? 'dim' : '';
+    if (gate && s <= 0 && state !== 'hide') { state = 'hide'; if (!res.why.length) res.why.push('no positive reason'); }
+    const shown = state === 'hide' && revealed ? 'dim' : state;
+    if (shown) card.setAttribute('data-mytube-rec', shown);
     else if (card.hasAttribute('data-mytube-rec')) card.removeAttribute('data-mytube-rec');
+    ensureFeedback(card, c);
 
     const sortable = S.sort && (page === 'home' || page === 'subs') && card.localName === 'ytd-rich-item-renderer';
     const order = sortable ? String(-Math.round(s)) : '';
@@ -429,15 +500,31 @@ const MYTUBE_RECS = (() => {
       if (!hit || hit.sig !== sig || hit.titleLen === 0) {
         const c = extract(card);
         if (!c) { clearCard(card); continue; }
-        hit = { sig, res: score(c, page), titleLen: c.titleLen };
+        hit = { sig, res: score(c, page), titleLen: c.titleLen, c };
         cache.set(card, hit);
       }
-      const state = applyCard(card, hit.res, page);
+      const state = applyCard(card, hit.res, page, hit.c);
       counts.scored++;
       if (state === 'hide') counts.hidden++;
       else if (state === 'dim') counts.dimmed++;
     }
     stats = counts;
+    updateChip(active && S.hiddenChip ? counts.hidden : 0);
+  }
+
+  // Small fixed chip: "MyTube: N hidden · show". Toggles revealing hidden cards as dimmed.
+  function updateChip(n) {
+    let chip = document.getElementById('mytube-chip');
+    if (!n) { if (chip) chip.remove(); return; }
+    if (!chip) {
+      chip = document.createElement('button');
+      chip.id = 'mytube-chip';
+      chip.type = 'button';
+      chip.addEventListener('click', () => { revealed = !revealed; gen++; scan(); });
+      document.documentElement.appendChild(chip);
+    }
+    chip.textContent = `MyTube: ${n} hidden · ${revealed ? 'hide' : 'show'}`;
+    chip.classList.toggle('on', revealed);
   }
 
   function schedule(ms) {
@@ -448,6 +535,7 @@ const MYTUBE_RECS = (() => {
   function clearAll() {
     for (const card of document.querySelectorAll(CARD_SEL)) clearCard(card);
     stats = { scored: 0, hidden: 0, dimmed: 0 };
+    updateChip(0);
   }
 
   function ensureStyle() {
@@ -458,7 +546,7 @@ const MYTUBE_RECS = (() => {
     (document.head || document.documentElement).appendChild(el);
   }
 
-  function onNavigate() { schedule(100); }
+  function onNavigate() { revealed = false; schedule(100); }
 
   function startObserver() {
     if (observer) return;

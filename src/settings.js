@@ -1,7 +1,7 @@
 // Shared settings helpers: defaults, merge, load, save.
 // Used by content.js, options, popup and background (via importScripts).
 
-const MYTUBE_SETTINGS_VERSION = 5;
+const MYTUBE_SETTINGS_VERSION = 6;
 const MYTUBE_OPS = ['<', '<=', '>', '>=', '=', '!='];
 
 function mytubeId() {
@@ -66,6 +66,18 @@ function mytubeDefaults() {
       sort: false,
       showScore: false,
       pages: { home: true, subs: true, search: true, related: true, channel: false, other: false },
+      // Discovery: on these pages a card needs a positive score to be shown at all.
+      onlyPositive: { home: true, subs: false, search: false, related: true, channel: false, other: false },
+      hiddenChip: true,
+      feedback: true,
+      interests: [],
+      avoid: [],
+      baitWords: [
+        'шок', 'вы не поверите', 'никто не ожидал', 'срочно', 'не кликбейт', 'разоблач', 'вся правда', 'уничтожил',
+        'истерик', 'скандал', 'жесть', 'это конец', 'последний шанс', 'вы обязаны', 'запрещ', 'слив',
+        'you won\'t believe', 'shocking', 'gone wrong', 'exposed', 'destroyed', 'insane', 'must watch', 'not clickbait',
+        'goes viral', 'meltdown', 'cancelled', 'banned', 'caught', 'leaked', 'emotional', 'breaking',
+      ],
       learn: { enabled: true },
       channels: {},
       rules: [
@@ -77,6 +89,20 @@ function mytubeDefaults() {
           when: [{ key: 'channelWatched', op: '>=', value: 3 }, { key: 'channelCompletion', op: '<', value: 25 }] },
         { enabled: true, name: 'Looks like what I watch (title keywords)', score: 10,
           when: [{ key: 'keywordHits', op: '>=', value: 2 }] },
+        { enabled: true, name: 'Matches my interests', score: 25,
+          when: [{ key: 'interestHits', op: '>=', value: 1 }] },
+        { enabled: true, name: 'New channel on my interests', score: 15,
+          when: [{ key: 'channelWatched', op: '=', value: 0 }, { key: 'interestHits', op: '>=', value: 1 }] },
+        { enabled: true, name: 'New channel on my topics', score: 10,
+          when: [{ key: 'channelWatched', op: '=', value: 0 }, { key: 'keywordHits', op: '>=', value: 2 }] },
+        { enabled: true, name: 'On my avoid list', score: -100,
+          when: [{ key: 'avoidHits', op: '>=', value: 1 }] },
+        { enabled: true, name: 'Bait words in title', score: -30,
+          when: [{ key: 'baitHits', op: '>=', value: 1 }] },
+        { enabled: true, name: 'Looks like videos I bail on', score: -20,
+          when: [{ key: 'regretHits', op: '>=', value: 2 }] },
+        { enabled: true, name: 'Viral from a channel I never watched', score: -10,
+          when: [{ key: 'channelWatched', op: '=', value: 0 }, { key: 'viewsPerDay', op: '>', value: 500000 }] },
         { enabled: true, name: 'Clickbait: ALL CAPS title', score: -20,
           when: [{ key: 'capsRatio', op: '>=', value: 0.6 }, { key: 'titleLen', op: '>=', value: 15 }] },
         { enabled: true, name: 'Clickbait: too many "!"', score: -10,
@@ -112,6 +138,10 @@ const MYTUBE_LEGACY_RECS = [
     'Похоже на то, что я смотрю (слова заголовка)', 'Кликбейт: заголовок капсом', 'Кликбейт: много «!»',
     'Пример: недосмотренное — выше', 'Пример: короче 2 минут', 'Пример: длиннее 3 часов',
     'Пример: на главной старше года', 'Пример: меньше 1000 просмотров', 'Пример: слово в заголовке'],
+  ['Already watched (≥ 90 %)', 'Favourite channel (from history)', 'Channel I rarely finish',
+    'Looks like what I watch (title keywords)', 'Clickbait: ALL CAPS title', 'Clickbait: too many "!"',
+    'Example: unfinished goes up', 'Example: shorter than 2 min', 'Example: longer than 3 h',
+    'Example: on Home, older than a year', 'Example: under 1000 views', 'Example: word in title'],
 ];
 
 function mytubeIsLegacyDefaults(rules, sets) {
@@ -132,6 +162,8 @@ function mytubeMerge(stored) {
     }
     // Migration from version < 5: live streams are hidden by default now.
     if (Number(stored.version) < 5) out.toggles['live-items'] = true;
+    // Migration from version < 6: Home is the discovery feed now (scored, positive-only).
+    if (Number(stored.version) < 6) { out.toggles['home-feed'] = false; out.toggles['home-redirect'] = false; }
   }
 
   if (Array.isArray(stored.custom)) {
@@ -201,6 +233,13 @@ function mytubeMerge(stored) {
       for (const k of Object.keys(o.pages)) if (typeof r.pages[k] === 'boolean') o.pages[k] = r.pages[k];
     }
     if (r.learn && typeof r.learn === 'object' && typeof r.learn.enabled === 'boolean') o.learn.enabled = r.learn.enabled;
+    if (r.onlyPositive && typeof r.onlyPositive === 'object') {
+      for (const k of Object.keys(o.onlyPositive)) if (typeof r.onlyPositive[k] === 'boolean') o.onlyPositive[k] = r.onlyPositive[k];
+    }
+    for (const k of ['hiddenChip', 'feedback']) if (typeof r[k] === 'boolean') o[k] = r[k];
+    for (const k of ['interests', 'avoid', 'baitWords']) {
+      if (Array.isArray(r[k])) o[k] = r[k].map((w) => String(w).trim()).filter(Boolean);
+    }
     if (r.channels && typeof r.channels === 'object' && !Array.isArray(r.channels)) {
       o.channels = {};
       for (const [key, v] of Object.entries(r.channels)) {
@@ -210,7 +249,7 @@ function mytubeMerge(stored) {
         o.channels[key] = { name: typeof v.name === 'string' && v.name ? v.name : key, boost };
       }
     }
-    if (Array.isArray(r.rules) && !(Number(stored.version) < 4 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
+    if (Array.isArray(r.rules) && !(Number(stored.version) < 6 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
       o.rules = r.rules
         .filter((x) => x && typeof x === 'object')
         .map((x) => ({

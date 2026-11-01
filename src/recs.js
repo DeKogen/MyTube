@@ -1,0 +1,580 @@
+// Умные рекомендации. Каждая карточка видео получает баллы: складываются все
+// сработавшие правила (settings.recs.rules) и бонус канала (settings.recs.channels).
+// Что ниже порога — затемняется или прячется, по желанию ленты сортируются по баллам.
+//
+// «Умная» часть — локальный профиль по истории просмотров: player.js считает, сколько
+// секунд реально просмотрено, content.js передаёт это сюда, а здесь из истории
+// строятся показатели канала (affinity, completion) и ключевые слова заголовков.
+// Всё хранится только в chrome.storage.local, наружу ничего не уходит.
+//
+// Файл подключается и как content script, и на странице настроек (для профиля),
+// поэтому на верхнем уровне ничего не делает.
+
+const MYTUBE_RECS_STR_OPS = ['contains', '!contains', '~'];
+
+// Ключи условий: k — имя, t — тип (number | bool | string | enum), l — подпись.
+const MYTUBE_RECS_KEYS = [
+  { k: 'page', t: 'enum', l: 'Страница', values: ['home', 'subs', 'search', 'related', 'channel', 'other'] },
+  { k: 'title', t: 'string', l: 'Заголовок видео' },
+  { k: 'channel', t: 'string', l: 'Название канала' },
+  { k: 'durationMin', t: 'number', l: 'Длительность, минут (нет у эфиров)' },
+  { k: 'views', t: 'number', l: 'Просмотры' },
+  { k: 'ageDays', t: 'number', l: 'Возраст видео, дней' },
+  { k: 'watchedPct', t: 'number', l: 'Просмотрено, % (по полоске на превью)' },
+  { k: 'live', t: 'bool', l: 'Прямой эфир' },
+  { k: 'upcoming', t: 'bool', l: 'Премьера / запланировано' },
+  { k: 'short', t: 'bool', l: 'Shorts' },
+  { k: 'titleLen', t: 'number', l: 'Длина заголовка, символов' },
+  { k: 'capsRatio', t: 'number', l: 'Доля заглавных букв в заголовке, 0–1' },
+  { k: 'exclam', t: 'number', l: 'Сколько «!» в заголовке' },
+  { k: 'emoji', t: 'number', l: 'Сколько эмодзи в заголовке' },
+  { k: 'channelAffinity', t: 'number', l: 'Привязанность к каналу, 0–100 (из истории)' },
+  { k: 'channelWatched', t: 'number', l: 'Сколько видео канала я открывал (из истории)' },
+  { k: 'channelCompletion', t: 'number', l: 'Насколько досматриваю канал, % (из истории)' },
+  { k: 'keywordHits', t: 'number', l: 'Совпадений со словами из моих просмотров' },
+];
+
+const MYTUBE_RECS = (() => {
+  const STYLE_ID = 'mytube-recs-style';
+  const CARD_SEL = 'ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model';
+  const SKIP_PATH = /^\/(feed\/(history|library|playlists|you|downloads)|playlist)/;
+  const HISTORY_MAX = 3000;
+  const HALF_LIFE_DAYS = 90;      // вес записи истории падает вдвое за 90 дней
+  const TERM_MIN_WEIGHT = 1.5;    // слово попадает в профиль, если встретилось >= 2 раз (с учётом веса)
+  const MULT = { 'тыс': 1e3, 'k': 1e3, 'млн': 1e6, 'm': 1e6, 'млрд': 1e9, 'b': 1e9 };
+  const STOP = new Set(('это этот этой этого какой какая какое когда почему зачем самый самая самое очень просто будет быть есть ' +
+    'также только можно нужно видео часть новый новая новое лучший лучшие лучшая против после перед между через ' +
+    'всех всем всего ваша ваше ваши наши наше наша тебе себя себе меня него неё них этом этих ' +
+    'this that with from your have what when which there their they will just into than then more most ' +
+    'about every video part best full over under some other such only also like make made does ' +
+    'how why who where here were been being because should could would').split(' '));
+
+  const CSS = `
+[data-mytube-rec="hide"]{display:none!important}
+[data-mytube-rec="dim"]{opacity:.35!important;filter:grayscale(.8)}
+[data-mytube-rec="dim"]:hover{opacity:1!important;filter:none}
+[data-mytube-score]{position:relative}
+.mytube-score{position:absolute;top:6px;left:6px;z-index:10;background:rgba(30,30,30,.85);color:#fff;font:600 11px/1 system-ui,Segoe UI,sans-serif;padding:4px 6px;border-radius:4px;cursor:help;white-space:pre}
+.mytube-score.neg{background:rgba(170,40,40,.9)}
+.mytube-score.pos{background:rgba(40,130,70,.9)}
+`;
+
+  let S = null;              // settings.recs
+  let history = [];
+  let profile = { channels: {}, byName: {}, terms: {}, count: 0 };
+  let chIndex = { byKey: {}, byName: {} };
+  let observer = null;
+  let timer = 0;
+  let saveTimer = 0;
+  let profileTimer = 0;
+  let gen = 0;
+  const cache = new WeakMap();
+  const reCache = new Map();
+  let stats = { scored: 0, hidden: 0, dimmed: 0 };
+  let historyLoaded = false;
+
+  // ---------- утилиты ----------
+  function channelKeyFromHref(href) {
+    if (!href) return '';
+    let m = href.match(/\/(@[^/?#]+)/);
+    if (m) {
+      try { return decodeURIComponent(m[1]).toLowerCase(); } catch (e) { return m[1].toLowerCase(); }
+    }
+    m = href.match(/\/channel\/(UC[\w-]+)/);
+    if (m) return m[1];
+    return '';
+  }
+
+  function nameKey(name) {
+    return name ? 'name:' + name.trim().toLowerCase() : '';
+  }
+
+  // Нормализует то, что ввёл пользователь: «@handle», «UC…», ссылку или название.
+  function normalizeChannelInput(text) {
+    const t = String(text || '').trim();
+    if (!t) return null;
+    if (t.startsWith('@')) return { key: t.toLowerCase(), name: t };
+    if (/^UC[\w-]{20,}$/.test(t)) return { key: t, name: t };
+    const fromHref = t.includes('/') ? channelKeyFromHref(t) : '';
+    if (fromHref) return { key: fromHref, name: fromHref };
+    return { key: nameKey(t), name: t };
+  }
+
+  function parseNumber(str, mult) {
+    let s = String(str).replace(/[\s  ]/g, '');
+    if (!mult && /^\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/,/g, '');
+    else if (!mult && /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    else s = s.replace(',', '.');
+    let v = parseFloat(s);
+    if (Number.isNaN(v)) return null;
+    if (mult) v *= MULT[mult.toLowerCase()] || 1;
+    return Math.round(v);
+  }
+
+  function parseViews(text) {
+    const m = text.match(/(\d[\d\s.,  ]*)\s*(тыс|млн|млрд|k|m|b)?\.?\s*(просмотр|views?|зрител|watching)/i);
+    return m ? parseNumber(m[1], m[2]) : null;
+  }
+
+  function parseAgeDays(text) {
+    const m = text.match(/(\d+)\s*(секунд|сек|минут|мин|час|дн|ден|недел|нед|месяц|мес|год|лет|second|sec|minute|min|hour|day|week|month|year|yr)/i);
+    if (!m) return null;
+    const n = Number(m[1]);
+    const u = m[2].toLowerCase();
+    if (/^(сек|second|sec|мин|minute|min)/.test(u)) return 0;
+    if (/^(час|hour)/.test(u)) return Math.round((n / 24) * 100) / 100;
+    if (/^(дн|ден|day)/.test(u)) return n;
+    if (/^(нед|week)/.test(u)) return n * 7;
+    if (/^(мес|month)/.test(u)) return n * 30;
+    return n * 365;
+  }
+
+  function tokens(title) {
+    const out = new Set();
+    for (const w of String(title || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+      if (w.length < 4 || /^\d+$/.test(w) || STOP.has(w)) continue;
+      out.add(w.length > 6 ? w.slice(0, 6) : w);
+    }
+    return out;
+  }
+
+  function regex(pattern) {
+    let re = reCache.get(pattern);
+    if (!re) {
+      try { re = new RegExp(pattern, 'i'); } catch (e) { re = /$^/; }
+      reCache.set(pattern, re);
+    }
+    return re;
+  }
+
+  function cmp(actual, op, raw) {
+    if (actual === null || actual === undefined) return false;
+    if (typeof actual === 'string') {
+      const a = actual.toLowerCase();
+      const v = String(raw === undefined || raw === null ? '' : raw).toLowerCase();
+      switch (op) {
+        case 'contains': return v !== '' && a.includes(v);
+        case '!contains': return !a.includes(v);
+        case '~': return v !== '' && regex(String(raw)).test(actual);
+        case '=': return a === v;
+        case '!=': return a !== v;
+        default: return false;
+      }
+    }
+    let v = raw;
+    if (typeof actual === 'boolean') {
+      v = raw === true || raw === 1 || String(raw).trim().toLowerCase() === 'true' || String(raw) === '1';
+    } else {
+      v = Number(raw);
+      if (Number.isNaN(v)) return false;
+    }
+    switch (op) {
+      case '<': return actual < v;
+      case '<=': return actual <= v;
+      case '>': return actual > v;
+      case '>=': return actual >= v;
+      case '=': return actual === v;
+      case '!=': return actual !== v;
+      default: return false;
+    }
+  }
+
+  // ---------- профиль из истории ----------
+  function buildProfile(hist) {
+    const now = Date.now();
+    const channels = {};
+    const byName = {};
+    const terms = {};
+    const examples = {};
+    for (const h of hist) {
+      if (!h || !h.id) continue;
+      const ageDays = Math.max(0, (now - (h.at || now)) / 86400000);
+      const w = Math.pow(0.5, ageDays / HALF_LIFE_DAYS);
+      const comp = h.duration > 0 ? Math.min(1, h.watched / h.duration) : (h.watched >= 600 ? 1 : 0.5);
+      const key = h.key || nameKey(h.author);
+      if (key) {
+        const c = channels[key] || (channels[key] = { key, name: h.author || key, n: 0, w: 0, compW: 0, last: 0 });
+        c.n++;
+        c.w += w;
+        c.compW += comp * w;
+        if (h.at > c.last) c.last = h.at;
+        if (h.author) { c.name = h.author; byName[h.author.toLowerCase()] = key; }
+      }
+      if (comp >= 0.5) {
+        for (const t of tokens(h.title)) {
+          terms[t] = (terms[t] || 0) + w;
+          if (!examples[t]) examples[t] = String(h.title).toLowerCase().split(/[^\p{L}\p{N}]+/u).find((x) => x.startsWith(t)) || t;
+        }
+      }
+    }
+    for (const c of Object.values(channels)) {
+      c.completion = c.w > 0 ? c.compW / c.w : 0;
+      c.affinity = Math.round(100 * c.completion * (1 - 1 / (c.w + 1)));
+    }
+    const keep = {};
+    for (const [t, w] of Object.entries(terms)) if (w >= TERM_MIN_WEIGHT) keep[t] = { w: Math.round(w * 10) / 10, word: examples[t] };
+    return { channels, byName, terms: keep, count: hist.length };
+  }
+
+  function rebuildProfile() {
+    profile = buildProfile(history);
+    gen++;
+  }
+
+  function channelProfile(key, name) {
+    if (key && profile.channels[key]) return profile.channels[key];
+    if (name) {
+      const k = profile.byName[name.toLowerCase()];
+      if (k && profile.channels[k]) return profile.channels[k];
+      const nk = nameKey(name);
+      if (profile.channels[nk]) return profile.channels[nk];
+    }
+    return null;
+  }
+
+  function channelBoost(key, name) {
+    if (!S) return null;
+    if (key && chIndex.byKey[key]) return chIndex.byKey[key];
+    if (name && chIndex.byName[name.toLowerCase()]) return chIndex.byName[name.toLowerCase()];
+    return null;
+  }
+
+  function indexChannels() {
+    chIndex = { byKey: {}, byName: {} };
+    if (!S) return;
+    for (const [key, v] of Object.entries(S.channels || {})) {
+      const entry = { key, name: v.name || key, boost: Number(v.boost) || 0 };
+      chIndex.byKey[key] = entry;
+      if (key.startsWith('name:')) chIndex.byName[key.slice(5)] = entry;
+      if (v.name) chIndex.byName[String(v.name).toLowerCase()] = entry;
+    }
+  }
+
+  // ---------- разбор карточки ----------
+  function pageType() {
+    const p = location.pathname;
+    if (p === '/') return 'home';
+    if (p.startsWith('/feed/subscriptions')) return 'subs';
+    if (p.startsWith('/results')) return 'search';
+    if (p.startsWith('/watch')) return 'related';
+    if (p.startsWith('/@') || p.startsWith('/channel/') || p.startsWith('/c/') || p.startsWith('/user/')) return 'channel';
+    return 'other';
+  }
+
+  function videoIdOf(card) {
+    const a = card.querySelector('a[href*="/watch?v="], a[href^="/shorts/"]');
+    const href = a ? a.getAttribute('href') || '' : '';
+    let m = href.match(/[?&]v=([\w-]{6,})/);
+    if (m) return { id: m[1], short: false };
+    m = href.match(/^\/shorts\/([\w-]{6,})/);
+    if (m) return { id: m[1], short: true };
+    return { id: '', short: false };
+  }
+
+  function watchedPctOf(card) {
+    for (const el of card.querySelectorAll('[style*="width"]')) {
+      if (!el.closest('[id*="progress"], [class*="rogress"], yt-thumbnail-overlay-progress-bar-view-model')) continue;
+      const w = parseFloat(el.style.width);
+      if (!Number.isNaN(w) && String(el.style.width).includes('%')) return Math.round(w);
+    }
+    return 0;
+  }
+
+  function extract(card) {
+    const { id, short: shortHref } = videoIdOf(card);
+    if (!id) return null;
+    let short = shortHref;
+
+    const titleEl = card.querySelector('#video-title, .yt-lockup-metadata-view-model__title, .yt-lockup-metadata-view-model-wiz__title, h3 a');
+    const title = ((titleEl && (titleEl.getAttribute('title') || titleEl.textContent)) || '').replace(/\s+/g, ' ').trim();
+
+    let channelName = '';
+    let channelKey = '';
+    for (const a of card.querySelectorAll('ytd-channel-name a, #channel-name a, a[href^="/@"], a[href^="/channel/"]')) {
+      const key = channelKeyFromHref(a.getAttribute('href'));
+      const txt = (a.textContent || '').trim();
+      if (key && !channelKey) channelKey = key;
+      if (txt && !channelName) channelName = txt;
+      if (channelKey && channelName) break;
+    }
+    if (!channelName) {
+      const t = card.querySelector('ytd-channel-name #text, #channel-name #text, yt-content-metadata-view-model .yt-content-metadata-view-model__metadata-row, .yt-content-metadata-view-model-wiz__metadata-row');
+      if (t) channelName = (t.textContent || '').split('•')[0].replace(/\s+/g, ' ').trim();
+    }
+
+    let meta = '';
+    for (const m of card.querySelectorAll('#metadata-line, yt-content-metadata-view-model, #metadata, .yt-lockup-metadata-view-model__metadata')) meta += ' ' + (m.textContent || '');
+    meta = meta.replace(/\s+/g, ' ');
+
+    let duration = null;
+    let live = false;
+    let upcoming = false;
+    for (const b of card.querySelectorAll('ytd-thumbnail-overlay-time-status-renderer, yt-thumbnail-overlay-badge-view-model, yt-thumbnail-bottom-overlay-view-model, .yt-badge-shape__text, badge-shape, .badge-shape-wiz__text')) {
+      const st = b.getAttribute('overlay-style');
+      if (st === 'LIVE') live = true;
+      else if (st === 'UPCOMING') upcoming = true;
+      else if (st === 'SHORTS') short = true;
+      const t = (b.textContent || '').trim();
+      const dm = t.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+      if (dm) duration = (Number(dm[1]) || 0) * 3600 + Number(dm[2]) * 60 + Number(dm[3]);
+      else if (/^(live|в эфире|прямой эфир)$/i.test(t)) live = true;
+      else if (/^shorts$/i.test(t)) short = true;
+    }
+    if (/в эфире|watching now|зрител|\blive\b/i.test(meta)) live = true;
+    if (/запланирован|scheduled|upcoming|премьера(?!\s+(состоялась|прошла))|premiere(?!d)/i.test(meta)) upcoming = true;
+
+    const letters = title.match(/\p{L}/gu) || [];
+    const upper = title.match(/\p{Lu}/gu) || [];
+    return {
+      id, title, channelName, channelKey, duration, live, upcoming, short,
+      views: parseViews(meta),
+      ageDays: parseAgeDays(meta),
+      watchedPct: watchedPctOf(card),
+      titleLen: title.length,
+      capsRatio: letters.length >= 8 ? Math.round((upper.length / letters.length) * 100) / 100 : 0,
+      exclam: (title.match(/!/g) || []).length,
+      emoji: (title.match(/\p{Extended_Pictographic}/gu) || []).length,
+    };
+  }
+
+  // ---------- оценка ----------
+  function score(c, page) {
+    const prof = channelProfile(c.channelKey, c.channelName);
+    let hits = 0;
+    for (const t of tokens(c.title)) if (profile.terms[t]) hits++;
+    const ctx = {
+      page,
+      title: c.title,
+      channel: c.channelName,
+      durationMin: c.duration === null ? null : Math.round((c.duration / 60) * 10) / 10,
+      views: c.views,
+      ageDays: c.ageDays,
+      watchedPct: c.watchedPct,
+      live: c.live,
+      upcoming: c.upcoming,
+      short: c.short,
+      titleLen: c.titleLen,
+      capsRatio: c.capsRatio,
+      exclam: c.exclam,
+      emoji: c.emoji,
+      channelAffinity: prof ? prof.affinity : null,
+      channelWatched: prof ? prof.n : 0,
+      channelCompletion: prof ? Math.round(prof.completion * 100) : null,
+      keywordHits: hits,
+    };
+    let total = 0;
+    const why = [];
+    const boost = channelBoost(c.channelKey, c.channelName);
+    if (boost && boost.boost) {
+      total += boost.boost;
+      why.push(`канал: ${boost.boost > 0 ? '+' : ''}${boost.boost}`);
+    }
+    for (const r of S.rules || []) {
+      if (!r.enabled) continue;
+      if (!(r.when || []).every((w) => cmp(ctx[w.key], w.op, w.value))) continue;
+      const n = Number(r.score) || 0;
+      total += n;
+      why.push(`${r.name || '(без имени)'}: ${n > 0 ? '+' : ''}${n}`);
+    }
+    return { total, why, ctx };
+  }
+
+  function clearCard(card) {
+    if (card.hasAttribute('data-mytube-rec')) card.removeAttribute('data-mytube-rec');
+    if (card.hasAttribute('data-mytube-score')) card.removeAttribute('data-mytube-score');
+    if (card.style.order) card.style.order = '';
+    const b = card.querySelector(':scope > .mytube-score');
+    if (b) b.remove();
+  }
+
+  function applyCard(card, res, page) {
+    const s = res.total;
+    const state = s < S.hideBelow ? 'hide' : s < S.dimBelow ? 'dim' : '';
+    if (state) card.setAttribute('data-mytube-rec', state);
+    else if (card.hasAttribute('data-mytube-rec')) card.removeAttribute('data-mytube-rec');
+
+    const sortable = S.sort && (page === 'home' || page === 'subs') && card.localName === 'ytd-rich-item-renderer';
+    const order = sortable ? String(-Math.round(s)) : '';
+    if (card.style.order !== order) card.style.order = order;
+
+    let badge = card.querySelector(':scope > .mytube-score');
+    if (S.showScore) {
+      card.setAttribute('data-mytube-score', String(s));
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'mytube-score';
+        card.appendChild(badge);
+      }
+      badge.textContent = (s > 0 ? '+' : '') + s;
+      badge.className = 'mytube-score' + (s < 0 ? ' neg' : s > 0 ? ' pos' : '');
+      badge.title = res.why.length ? res.why.join('\n') : 'Ни одно правило не сработало';
+    } else {
+      if (card.hasAttribute('data-mytube-score')) card.removeAttribute('data-mytube-score');
+      if (badge) badge.remove();
+    }
+    return state;
+  }
+
+  function scan() {
+    if (!S || !S.enabled) return;
+    const page = pageType();
+    const active = !SKIP_PATH.test(location.pathname) && !!S.pages[page];
+    const counts = { scored: 0, hidden: 0, dimmed: 0 };
+    for (const card of document.querySelectorAll(CARD_SEL)) {
+      if (card.parentElement && card.parentElement.closest(CARD_SEL)) continue; // вложенная карточка
+      if (card.closest('ytd-playlist-panel-renderer, ytd-watch-flexy #playlist')) continue;
+      if (!active) { clearCard(card); continue; }
+      const { id } = videoIdOf(card);
+      if (!id) { clearCard(card); continue; }
+      const sig = `${gen}|${page}|${id}|${watchedPctOf(card)}`;
+      let hit = cache.get(card);
+      if (!hit || hit.sig !== sig || hit.titleLen === 0) {
+        const c = extract(card);
+        if (!c) { clearCard(card); continue; }
+        hit = { sig, res: score(c, page), titleLen: c.titleLen };
+        cache.set(card, hit);
+      }
+      const state = applyCard(card, hit.res, page);
+      counts.scored++;
+      if (state === 'hide') counts.hidden++;
+      else if (state === 'dim') counts.dimmed++;
+    }
+    stats = counts;
+  }
+
+  function schedule(ms) {
+    clearTimeout(timer);
+    timer = setTimeout(scan, ms === undefined ? 250 : ms);
+  }
+
+  function clearAll() {
+    for (const card of document.querySelectorAll(CARD_SEL)) clearCard(card);
+    stats = { scored: 0, hidden: 0, dimmed: 0 };
+  }
+
+  function ensureStyle() {
+    if (document.getElementById(STYLE_ID)) return;
+    const el = document.createElement('style');
+    el.id = STYLE_ID;
+    el.textContent = CSS;
+    (document.head || document.documentElement).appendChild(el);
+  }
+
+  function onNavigate() { schedule(100); }
+
+  function startObserver() {
+    if (observer) return;
+    observer = new MutationObserver(() => schedule());
+    const start = () => observer && observer.observe(document.body, { childList: true, subtree: true });
+    if (document.body) start();
+    else document.addEventListener('DOMContentLoaded', start, { once: true });
+    document.addEventListener('yt-navigate-finish', onNavigate);
+  }
+
+  function stopObserver() {
+    if (!observer) return;
+    observer.disconnect();
+    observer = null;
+    document.removeEventListener('yt-navigate-finish', onNavigate);
+  }
+
+  // ---------- история просмотров ----------
+  function loadHistory() {
+    if (historyLoaded) return;
+    historyLoaded = true;
+    chrome.storage.local.get('history', (d) => {
+      history = Array.isArray(d && d.history) ? d.history : [];
+      rebuildProfile();
+      schedule();
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local' || !changes.history) return;
+      history = Array.isArray(changes.history.newValue) ? changes.history.newValue : [];
+      clearTimeout(profileTimer);
+      profileTimer = setTimeout(() => { rebuildProfile(); schedule(); }, 1000);
+    });
+  }
+
+  function saveHistory() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => chrome.storage.local.set({ history }), 2000);
+  }
+
+  // Канал текущего видео на странице просмотра (ключ + имя), если открыто именно оно.
+  function currentChannel(videoId) {
+    if (!location.pathname.startsWith('/watch')) return null;
+    if (videoId && new URLSearchParams(location.search).get('v') !== videoId) return null;
+    const owner = document.querySelector('ytd-watch-flexy ytd-video-owner-renderer, ytd-watch-flexy #owner');
+    if (!owner) return null;
+    let key = '';
+    let name = '';
+    for (const a of owner.querySelectorAll('ytd-channel-name a, a[href^="/@"], a[href^="/channel/"]')) {
+      if (!key) key = channelKeyFromHref(a.getAttribute('href'));
+      if (!name) name = (a.textContent || '').trim();
+    }
+    if (!name) { const t = owner.querySelector('ytd-channel-name #text'); if (t) name = t.textContent.trim(); }
+    if (!key && !name) return null;
+    return { key: key || nameKey(name), name };
+  }
+
+  // rec: { id, title, author, duration, watched } — watched = секунды с прошлого отчёта.
+  function recordWatch(rec) {
+    if (!S || !S.learn || !S.learn.enabled) return;
+    if (!rec || !rec.id || !(Number(rec.watched) > 0)) return;
+    const ch = currentChannel(rec.id);
+    let e = history.find((h) => h.id === rec.id);
+    if (!e) {
+      e = { id: rec.id, title: '', author: '', key: '', duration: 0, watched: 0, at: 0 };
+      history.push(e);
+      if (history.length > HISTORY_MAX) history.splice(0, history.length - HISTORY_MAX);
+    }
+    e.watched = Math.round(e.watched + Number(rec.watched));
+    e.at = Date.now();
+    if (Number(rec.duration) > 0) e.duration = Math.round(Number(rec.duration));
+    if (rec.title) e.title = String(rec.title);
+    if (rec.author) e.author = String(rec.author);
+    if (ch) { if (ch.key) e.key = ch.key; if (ch.name) e.author = ch.name; }
+    saveHistory();
+    clearTimeout(profileTimer);
+    profileTimer = setTimeout(() => { rebuildProfile(); schedule(); }, 1000);
+  }
+
+  // ---------- публичный API ----------
+  function setSettings(recs, globallyEnabled) {
+    S = recs;
+    indexChannels();
+    reCache.clear();
+    gen++;
+    const on = !!(S && S.enabled && globallyEnabled !== false);
+    if (on) {
+      ensureStyle();
+      loadHistory();
+      startObserver();
+      schedule(50);
+    } else {
+      stopObserver();
+      clearTimeout(timer);
+      clearAll();
+    }
+  }
+
+  function status() {
+    const ch = currentChannel();
+    let channel = null;
+    if (ch) {
+      const b = channelBoost(ch.key, ch.name);
+      const p = channelProfile(ch.key, ch.name);
+      channel = {
+        key: ch.key, name: ch.name, boost: b ? b.boost : 0,
+        affinity: p ? p.affinity : null, watched: p ? p.n : 0, completion: p ? Math.round(p.completion * 100) : null,
+      };
+    }
+    return { enabled: !!(S && S.enabled), page: pageType(), ...stats, channel, historyCount: history.length };
+  }
+
+  return {
+    setSettings, recordWatch, status, schedule, buildProfile, normalizeChannelInput, KEYS: MYTUBE_RECS_KEYS,
+    // внутренние функции — для проверок и отладки в консоли
+    _: { parseViews, parseAgeDays, tokens, cmp, extract, score, channelKeyFromHref },
+  };
+})();

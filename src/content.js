@@ -1,0 +1,427 @@
+// Content script (изолированный мир): прячет элементы по реестру и своим селекторам,
+// выполняет поведенческие переключатели, передаёт настройки качества в player.js,
+// реализует режим «выбрать элемент».
+
+(() => {
+  const STYLE_ID = 'mytube-style';
+  let S = null;
+  let lastQuality = null;
+
+  // ---------- CSS ----------
+  function styleEl() {
+    let el = document.getElementById(STYLE_ID);
+    if (!el) {
+      el = document.createElement('style');
+      el.id = STYLE_ID;
+      (document.head || document.documentElement).appendChild(el);
+    }
+    return el;
+  }
+
+  function validSelector(sel) {
+    try {
+      document.createDocumentFragment().querySelector(sel);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function buildCss(s) {
+    const parts = [];
+    for (const item of MYTUBE_REGISTRY) {
+      if (!item.css || !s.toggles[item.id]) continue;
+      if (item.requires && !item.requires.every((id) => s.toggles[id])) continue;
+      parts.push(`${item.css}{display:none!important}`);
+    }
+    for (const c of s.custom) {
+      if (!c.enabled || !validSelector(c.selector)) continue;
+      parts.push(`${c.selector}{display:none!important}`);
+    }
+    return parts.join('\n');
+  }
+
+  function applyCss() {
+    if (!S) return;
+    styleEl().textContent = S.enabled ? buildCss(S) : '';
+  }
+
+  // ---------- связь с player.js (MAIN world) ----------
+  function pushToPlayer() {
+    if (!S) return;
+    window.postMessage(
+      { source: 'mytube', type: 'settings', quality: S.enabled ? S.quality : { enabled: false } },
+      '*'
+    );
+  }
+
+  window.addEventListener('message', async (e) => {
+    if (e.source !== window || !e.data || e.data.source !== 'mytube-player') return;
+    if (e.data.type === 'ready') {
+      pushToPlayer();
+    } else if (e.data.type === 'need-speed') {
+      if (!S) return;
+      try {
+        const r = await chrome.runtime.sendMessage({ type: 'speed', probe: S.quality.probe });
+        if (r && typeof r.mbps === 'number') {
+          window.postMessage({ source: 'mytube', type: 'speed', mbps: r.mbps }, '*');
+        }
+      } catch (err) {
+        /* фоновый скрипт недоступен — пропускаем */
+      }
+    } else if (e.data.type === 'applied') {
+      lastQuality = e.data.info;
+    } else if (e.data.type === 'watch') {
+      MYTUBE_RECS.recordWatch(e.data.rec);
+    }
+  });
+  // Синхронный канал на случай ухода со страницы (postMessage может не успеть).
+  document.addEventListener('mytube-watch', (e) => {
+    try { MYTUBE_RECS.recordWatch(JSON.parse(e.detail)); } catch (err) { /* повреждённые данные */ }
+  });
+
+  // ---------- поведенческие переключатели ----------
+  function runActions() {
+    if (!S || !S.enabled) return;
+    const t = S.toggles;
+    if (t['home-redirect'] && location.pathname === '/' && !location.search) {
+      location.replace('https://www.youtube.com/feed/subscriptions');
+      return;
+    }
+    if (t['shorts-redirect']) {
+      const m = location.pathname.match(/^\/shorts\/([A-Za-z0-9_-]{6,})/);
+      if (m) {
+        location.replace('https://www.youtube.com/watch?v=' + m[1]);
+        return;
+      }
+    }
+    if (t['autoplay-off']) autoplayOff();
+  }
+
+  function autoplayOff() {
+    let n = 0;
+    const timer = setInterval(() => {
+      const btn = document.querySelector('.ytp-autonav-toggle-button');
+      if (btn) {
+        clearInterval(timer);
+        if (btn.getAttribute('aria-checked') === 'true') btn.click();
+      } else if (++n > 40) {
+        clearInterval(timer);
+      }
+    }, 250);
+  }
+
+  // ---------- фильтр карточек по тексту бейджей ----------
+  // Для переключателей с полем words: ищем подстроки в бейджах/метаданных карточки
+  // и ставим атрибут data-mytube-<id>; CSS из реестра прячет такие карточки.
+  const CARD_SEL = 'ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer, ytd-playlist-video-renderer';
+  const BADGE_SEL = [
+    '#metadata-line', '.yt-content-metadata-view-model', 'ytd-badge-supported-renderer',
+    'badge-shape', '.badge-shape-wiz__text', '.yt-badge-shape__text',
+    'ytd-thumbnail-overlay-time-status-renderer', 'yt-thumbnail-overlay-badge-view-model',
+    'yt-thumbnail-bottom-overlay-view-model', 'ytd-toggle-button-renderer', 'yt-button-view-model',
+  ].join(',');
+  let filterTimer = 0;
+  let filterObserver = null;
+
+  const isFilter = (it) => !!(it.words || it.pattern);
+
+  function filterRe(f) {
+    if (!f.re) {
+      const src = f.pattern || f.words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+      try { f.re = new RegExp(src, 'i'); } catch (e) { f.re = /$^/; }
+    }
+    return f.re;
+  }
+
+  function activeFilters() {
+    if (!S || !S.enabled) return [];
+    return MYTUBE_REGISTRY.filter((it) => isFilter(it) && S.toggles[it.id]);
+  }
+
+  function runFilters() {
+    const filters = activeFilters();
+    const all = MYTUBE_REGISTRY.filter(isFilter);
+    const cards = document.querySelectorAll(CARD_SEL);
+    for (const card of cards) {
+      let text = null;
+      for (const f of all) {
+        const attr = 'data-mytube-' + f.id;
+        if (!filters.includes(f)) {
+          if (card.hasAttribute(attr)) card.removeAttribute(attr);
+          continue;
+        }
+        if (text === null) {
+          text = '';
+          for (const b of card.querySelectorAll(BADGE_SEL)) text += ' ' + (b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '');
+          text = text.toLowerCase();
+        }
+        const hit = filterRe(f).test(text);
+        if (hit) card.setAttribute(attr, '1');
+        else if (card.hasAttribute(attr)) card.removeAttribute(attr);
+      }
+    }
+  }
+
+  function scheduleFilters() {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(runFilters, 250);
+  }
+
+  function setupFilters() {
+    const need = activeFilters().length > 0;
+    if (need && !filterObserver) {
+      filterObserver = new MutationObserver(scheduleFilters);
+      const start = () => filterObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+      if (document.body) start();
+      else document.addEventListener('DOMContentLoaded', start, { once: true });
+    } else if (!need && filterObserver) {
+      filterObserver.disconnect();
+      filterObserver = null;
+    }
+    scheduleFilters();
+  }
+
+  // ---------- сообщения от popup / background ----------
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (!msg || typeof msg !== 'object') return false;
+    if (msg.type === 'startPicker') {
+      startPicker();
+      reply({ ok: true });
+    } else if (msg.type === 'status') {
+      reply({ enabled: !!(S && S.enabled), quality: lastQuality, recs: MYTUBE_RECS.status() });
+    }
+    return false;
+  });
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.settings) return;
+    S = mytubeMerge(changes.settings.newValue);
+    applyCss();
+    pushToPlayer();
+    setupFilters();
+    MYTUBE_RECS.setSettings(S.recs, S.enabled);
+  });
+
+  mytubeLoad().then((s) => {
+    S = s;
+    applyCss();
+    pushToPlayer();
+    runActions();
+    setupFilters();
+    MYTUBE_RECS.setSettings(S.recs, S.enabled);
+  });
+  document.addEventListener('yt-navigate-finish', () => {
+    runActions();
+    scheduleFilters();
+  });
+
+  // ---------- режим «выбрать элемент» ----------
+  let picker = null;
+
+  const PICK_CSS = `
+#mytube-pick-box{position:fixed;z-index:2147483646;pointer-events:none;background:rgba(255,60,60,.18);outline:2px solid #ff3c3c;border-radius:2px;transition:all .05s}
+#mytube-pick-panel{position:fixed;right:16px;bottom:16px;z-index:2147483647;width:420px;max-height:60vh;overflow:auto;background:#1b1b1f;color:#eee;font:13px/1.4 system-ui,Segoe UI,Arial,sans-serif;border:1px solid #444;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#mytube-pick-panel .mt-head{padding:10px 12px;border-bottom:1px solid #333;font-weight:600}
+#mytube-pick-panel .mt-sub{padding:6px 12px;color:#aaa;font-size:12px}
+#mytube-pick-panel .mt-item{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #2a2a2e;cursor:pointer}
+#mytube-pick-panel .mt-item:hover{background:#2a2a30}
+#mytube-pick-panel .mt-sel{flex:1;font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}
+#mytube-pick-panel .mt-count{color:#9ad;white-space:nowrap}
+#mytube-pick-panel .mt-foot{padding:8px 12px;display:flex;gap:8px}
+#mytube-pick-panel button{background:#333;color:#eee;border:1px solid #555;border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit}
+#mytube-pick-panel button:hover{background:#444}
+#mytube-pick-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;background:#1b1b1f;color:#eee;padding:10px 16px;border-radius:8px;border:1px solid #444;font:13px system-ui,sans-serif}
+`;
+
+  function ownSelector(el) {
+    const tag = el.localName;
+    if (!tag || tag === 'html' || tag === 'body') return tag || '';
+    if (el.id && !/^\d/.test(el.id)) return `${tag}#${CSS.escape(el.id)}`;
+    const classes = [...el.classList].filter(
+      (c) => c !== 'style-scope' && c !== 'yt-simple-endpoint' && !/^(ytd|tp-yt)-/.test(c)
+    );
+    if (classes.length) return tag + classes.slice(0, 2).map((c) => '.' + CSS.escape(c)).join('');
+    return tag;
+  }
+
+  function isAnchor(el) {
+    return !!el.id || el.localName.includes('-');
+  }
+
+  function buildCandidates(el) {
+    const out = [];
+    const seen = new Set();
+    const add = (sel) => {
+      if (!sel || seen.has(sel) || !validSelector(sel)) return;
+      seen.add(sel);
+      let count = 0;
+      try { count = document.querySelectorAll(sel).length; } catch (e) { return; }
+      if (count) out.push({ sel, count });
+    };
+
+    const self = ownSelector(el);
+    add(self);
+
+    // ближайший «якорный» предок + сам элемент
+    let anc = el.parentElement;
+    let depth = 0;
+    while (anc && anc !== document.body && depth < 12) {
+      if (isAnchor(anc)) {
+        add(`${ownSelector(anc)} ${self}`);
+        let anc2 = anc.parentElement;
+        while (anc2 && anc2 !== document.body && !isAnchor(anc2)) anc2 = anc2.parentElement;
+        if (anc2 && anc2 !== document.body) add(`${ownSelector(anc2)} ${ownSelector(anc)} ${self}`);
+        break;
+      }
+      anc = anc.parentElement;
+      depth++;
+    }
+
+    // предки сами по себе — чтобы скрыть блок целиком
+    let p = el.parentElement;
+    let n = 0;
+    while (p && p !== document.body && n < 7) {
+      add(ownSelector(p));
+      p = p.parentElement;
+      n++;
+    }
+    return out;
+  }
+
+  function startPicker() {
+    if (picker || !S) return;
+    const style = document.createElement('style');
+    style.id = 'mytube-pick-style';
+    style.textContent = PICK_CSS;
+    const box = document.createElement('div');
+    box.id = 'mytube-pick-box';
+    const panel = document.createElement('div');
+    panel.id = 'mytube-pick-panel';
+    panel.innerHTML =
+      '<div class="mt-head">MyTube: наведите курсор и кликните по элементу</div>' +
+      '<div class="mt-sub">Esc — отмена. После клика выберите, что именно скрыть.</div>' +
+      '<div class="mt-list"></div>' +
+      '<div class="mt-foot"><button data-act="again">Выбрать другой</button><button data-act="close">Закрыть</button></div>';
+    document.documentElement.append(style, box, panel);
+    picker = { style, box, panel, target: null, frozen: false, preview: null };
+
+    panel.addEventListener('click', onPanelClick);
+    panel.addEventListener('mouseover', onPanelHover);
+    panel.addEventListener('mouseout', clearPreview);
+    document.addEventListener('mousemove', onMove, true);
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', onKey, true);
+  }
+
+  function stopPicker() {
+    if (!picker) return;
+    clearPreview();
+    document.removeEventListener('mousemove', onMove, true);
+    document.removeEventListener('click', onClick, true);
+    document.removeEventListener('keydown', onKey, true);
+    picker.style.remove();
+    picker.box.remove();
+    picker.panel.remove();
+    picker = null;
+  }
+
+  function highlight(el) {
+    if (!el || !picker) return;
+    picker.target = el;
+    const r = el.getBoundingClientRect();
+    Object.assign(picker.box.style, {
+      left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px',
+    });
+  }
+
+  function onMove(e) {
+    if (!picker || picker.frozen || picker.panel.contains(e.target)) return;
+    highlight(e.target);
+  }
+
+  function onClick(e) {
+    if (!picker || picker.panel.contains(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (picker.frozen) return;
+    picker.frozen = true;
+    showCandidates(picker.target || e.target);
+  }
+
+  function onKey(e) {
+    if (!picker) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      stopPicker();
+    }
+  }
+
+  function showCandidates(el) {
+    const list = picker.panel.querySelector('.mt-list');
+    const items = buildCandidates(el);
+    list.innerHTML = items.length
+      ? items
+          .map(
+            (it) =>
+              `<div class="mt-item" data-sel="${escapeAttr(it.sel)}"><span class="mt-sel">${escapeHtml(it.sel)}</span><span class="mt-count">× ${it.count}</span></div>`
+          )
+          .join('')
+      : '<div class="mt-sub">Не удалось построить селектор для этого элемента.</div>';
+  }
+
+  function onPanelHover(e) {
+    const item = e.target.closest('.mt-item');
+    if (!item) return;
+    clearPreview();
+    const st = document.createElement('style');
+    st.id = 'mytube-pick-preview';
+    st.textContent = `${item.dataset.sel}{outline:3px dashed #ffb400!important;outline-offset:-3px}`;
+    document.documentElement.appendChild(st);
+    picker.preview = st;
+  }
+
+  function clearPreview() {
+    if (picker && picker.preview) {
+      picker.preview.remove();
+      picker.preview = null;
+    }
+  }
+
+  async function onPanelClick(e) {
+    const btn = e.target.closest('button[data-act]');
+    if (btn) {
+      if (btn.dataset.act === 'close') stopPicker();
+      else {
+        picker.frozen = false;
+        clearPreview();
+        picker.panel.querySelector('.mt-list').innerHTML = '';
+      }
+      return;
+    }
+    const item = e.target.closest('.mt-item');
+    if (!item) return;
+    const selector = item.dataset.sel;
+    const s = await mytubeLoad();
+    s.custom.push({ id: mytubeId(), label: selector, selector, enabled: true });
+    await mytubeSave(s);
+    stopPicker();
+    toast('Скрыто. Отменить можно в настройках MyTube → «Свои элементы».');
+  }
+
+  function toast(text) {
+    const t = document.createElement('div');
+    t.id = 'mytube-pick-toast';
+    t.textContent = text;
+    document.documentElement.appendChild(t);
+    setTimeout(() => t.remove(), 3500);
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function escapeAttr(s) {
+    return escapeHtml(s);
+  }
+})();

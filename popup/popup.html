@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>MyTube</title>
+  <style>
+    body { width: 280px; margin: 0; padding: 12px; font: 13px/1.4 system-ui, "Segoe UI", Arial, sans-serif; background: #1b1b1f; color: #eee; }
+    h1 { font-size: 15px; margin: 0 0 10px; }
+    label.row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; cursor: pointer; }
+    button { display: block; width: 100%; margin-bottom: 8px; padding: 8px 10px; background: #2b2b31; color: #eee; border: 1px solid #444; border-radius: 6px; cursor: pointer; font: inherit; text-align: left; }
+    button:hover { background: #363640; }
+    .status { color: #aaa; font-size: 12px; margin-top: 6px; white-space: pre-line; }
+    kbd { background: #333; border-radius: 4px; padding: 1px 5px; font-size: 11px; }
+    #channel { margin-top: 10px; padding-top: 10px; border-top: 1px solid #333; }
+    #channel .name { font-weight: 600; margin-bottom: 2px; }
+    #channel .btns { display: flex; gap: 6px; margin-top: 8px; }
+    #channel .btns button { margin: 0; padding: 6px 8px; text-align: center; flex: 1; }
+    #channel .btns button.danger { border-color: #7a2d2d; color: #ff9c9c; }
+  </style>
+</head>
+<body>
+  <h1>MyTube</h1>
+  <label class="row"><input type="checkbox" id="enabled"> Расширение включено</label>
+  <button id="pick">Выбрать элемент на этой вкладке <kbd>Alt+Shift+M</kbd></button>
+  <button id="options">Настройки</button>
+  <div class="status" id="status"></div>
+  <div id="channel" hidden>
+    <div class="name" id="ch-name"></div>
+    <div class="status" id="ch-info"></div>
+    <div class="btns">
+      <button id="ch-more" title="+20 баллов каждому видео канала">Больше</button>
+      <button id="ch-less" title="−20 баллов каждому видео канала">Меньше</button>
+      <button id="ch-block" class="danger" title="−1000: никогда не показывать">Скрыть</button>
+    </div>
+  </div>
+  <script src="../src/registry.js"></script>
+  <script src="../src/settings.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

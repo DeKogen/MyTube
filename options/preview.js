@@ -264,7 +264,7 @@ const MYTUBE_PREVIEW = (() => {
     { title: 'SHOCKING!!! YOU WON\'T BELIEVE THIS 😱😱', channelName: 'Drama Daily', channelKey: '@dramadaily', duration: 481, views: 2100000, ageDays: 1 },
     { title: 'Rust async explained properly', channelName: 'Code Hours', channelKey: '@codehours', duration: 3753, views: 34000, ageDays: 14 },
     { title: 'Top 10 FAILS 💀 (not clickbait)', channelName: 'Viral Hub', channelKey: '@viralhub', duration: 105, views: 5000000, ageDays: 0.25 },
-    { title: 'Rome: how aqueducts actually worked', channelName: 'History Lab', channelKey: '@historylab', duration: 1720, views: 410000, ageDays: 400, watchedPct: 95 },
+    { title: 'Rome: how aqueducts actually worked', channelName: 'History Lab', channelKey: '@historylab', duration: 1720, views: 410000, ageDays: 400, watchedPct: 95, vote: 'want' },
     { title: 'Live: chatting with subscribers', channelName: 'Studio', channelKey: '@studio', duration: null, views: 1200, ageDays: 0, live: true },
     { title: 'I QUIT. here\'s why.', channelName: 'Vlog', channelKey: '@vlog', duration: 720, views: 800000, ageDays: 2 },
     { title: 'Reaction to the new trailer', channelName: 'React Bros', channelKey: '@reactbros', duration: 950, views: 60000, ageDays: 5 },
@@ -294,6 +294,10 @@ const MYTUBE_PREVIEW = (() => {
       const badge = h('span', 'yt-score' + (s < 0 ? ' neg' : s > 0 ? ' pos' : ''), (s > 0 ? '+' : '') + s);
       badge.title = res.why.join('\n') || 'No rule matched';
       el.prepend(badge);
+      if (r.feedback) {
+        const thumb = el.querySelector('.yt-thumb');
+        thumb.insertAdjacentElement('afterend', h('div', 'yt-votebar', null, [['👍 want', 'want'], ['😐 meh', 'meh'], ['🪤 bait', 'bait'], ['⛔ channel', 'channel']].map(([txt, v]) => h('span', 'yt-vote' + (c.vote === v ? ' on ' + v : ''), txt))));
+      }
       if (state === 'hide') el.append(h('span', 'yt-hidden', 'hidden'));
       grid.appendChild(el);
     }

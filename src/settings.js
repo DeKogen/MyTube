@@ -1,7 +1,7 @@
 // Shared settings helpers: defaults, merge, load, save.
 // Used by content.js, options, popup and background (via importScripts).
 
-const MYTUBE_SETTINGS_VERSION = 6;
+const MYTUBE_SETTINGS_VERSION = 7;
 const MYTUBE_OPS = ['<', '<=', '>', '>=', '=', '!='];
 
 function mytubeId() {
@@ -82,6 +82,12 @@ function mytubeDefaults() {
       learn: { enabled: true },
       channels: {},
       rules: [
+        { enabled: true, name: 'Voted: want', score: 100,
+          when: [{ key: 'vote', op: '=', value: 'want' }] },
+        { enabled: true, name: 'Voted: meh', score: -100,
+          when: [{ key: 'vote', op: '=', value: 'meh' }] },
+        { enabled: true, name: 'Voted: bait', score: -100,
+          when: [{ key: 'vote', op: '=', value: 'bait' }] },
         { enabled: true, name: 'Already watched (≥ 90 %)', score: -100,
           when: [{ key: 'watchedPct', op: '>=', value: 90 }] },
         { enabled: true, name: 'Favourite channel (from history)', score: 25,
@@ -143,6 +149,11 @@ const MYTUBE_LEGACY_RECS = [
     'Looks like what I watch (title keywords)', 'Clickbait: ALL CAPS title', 'Clickbait: too many "!"',
     'Example: unfinished goes up', 'Example: shorter than 2 min', 'Example: longer than 3 h',
     'Example: on Home, older than a year', 'Example: under 1000 views', 'Example: word in title'],
+  ['Already watched (≥ 90 %)', 'Favourite channel (from history)', 'Channel I rarely finish',
+    'Looks like what I watch (title keywords)', 'Matches my interests', 'New channel on my interests', 'New channel on my topics',
+    'On my avoid list', 'Bait words in title', 'Looks like videos I bail on', 'Viral from a channel I never watched',
+    'Clickbait: ALL CAPS title', 'Clickbait: too many "!"', 'Example: unfinished goes up', 'Example: shorter than 2 min',
+    'Example: longer than 3 h', 'Example: on Home, older than a year', 'Example: under 1000 views', 'Example: word in title'],
 ];
 
 function mytubeIsLegacyDefaults(rules, sets) {
@@ -252,7 +263,7 @@ function mytubeMerge(stored) {
         o.channels[key] = { name: typeof v.name === 'string' && v.name ? v.name : key, boost };
       }
     }
-    if (Array.isArray(r.rules) && !(Number(stored.version) < 6 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
+    if (Array.isArray(r.rules) && !(Number(stored.version) < 7 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
       o.rules = r.rules
         .filter((x) => x && typeof x === 'object')
         .map((x) => ({

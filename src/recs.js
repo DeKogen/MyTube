@@ -35,6 +35,7 @@ const MYTUBE_RECS_KEYS = [
   { k: 'avoidHits', t: 'number', l: 'Matches with my avoid list' },
   { k: 'baitHits', t: 'number', l: 'Matches with the bait words list' },
   { k: 'viewsPerDay', t: 'number', l: 'Views per day since upload' },
+  { k: 'vote', t: 'enum', l: 'My vote on this video (card bar)', values: ['none', 'want', 'meh', 'bait', 'channel'] },
 ];
 
 const MYTUBE_RECS = (() => {
@@ -60,11 +61,17 @@ const MYTUBE_RECS = (() => {
 .mytube-score{position:absolute;top:6px;left:6px;z-index:10;background:rgba(30,30,30,.85);color:#fff;font:600 11px/1 system-ui,Segoe UI,sans-serif;padding:4px 6px;border-radius:4px;cursor:help;white-space:pre}
 .mytube-score.neg{background:rgba(170,40,40,.9)}
 .mytube-score.pos{background:rgba(40,130,70,.9)}
-.mytube-fb{position:absolute;top:6px;right:6px;z-index:10;display:flex;gap:4px;opacity:0;transition:opacity .15s}
-ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-grid-video-renderer:hover>.mytube-fb,yt-lockup-view-model:hover>.mytube-fb{opacity:1}
-.mytube-fb button{background:rgba(30,30,30,.85);color:#fff;border:0;border-radius:4px;padding:3px 5px;font-size:12px;cursor:pointer;line-height:1}
-.mytube-fb button:hover{background:rgba(60,60,60,.95)}
-.mytube-fb button.done{outline:2px solid #f0b53c}
+.mytube-bar{display:flex;gap:4px;margin:4px 0 2px;font:11px/1 system-ui,Segoe UI,sans-serif}
+.mytube-bar button{flex:1;background:rgba(255,255,255,.06);color:#aaa;border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:4px 0;cursor:pointer;font:inherit;white-space:nowrap}
+.mytube-bar button:hover{background:rgba(255,255,255,.14);color:#fff}
+.mytube-bar button.on{color:#fff;border-color:transparent}
+.mytube-bar button.on[data-vote="want"]{background:#2d8a4e}
+.mytube-bar button.on[data-vote="meh"]{background:#6b5a3a}
+.mytube-bar button.on[data-vote="bait"]{background:#a53030}
+.mytube-bar button.on[data-vote="channel"]{background:#5a1f1f}
+html[dark] .mytube-bar button,.mytube-bar button{color:#aaa}
+html:not([dark]) .mytube-bar button{background:rgba(0,0,0,.05);color:#555;border-color:rgba(0,0,0,.12)}
+html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
 #mytube-chip{position:fixed;left:16px;bottom:16px;z-index:2147483000;background:rgba(20,20,20,.92);color:#ddd;border:1px solid #444;border-radius:16px;padding:6px 12px;font:12px system-ui,Segoe UI,sans-serif;cursor:pointer}
 #mytube-chip:hover{background:#333}
 #mytube-chip.on{border-color:#f0b53c;color:#f0b53c}
@@ -198,13 +205,16 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
     const terms = {};
     const regretRaw = {};
     const examples = {};
+    const votes = {};
     for (const h of hist) {
       if (!h || !h.id) continue;
       const ageDays = Math.max(0, (now - (h.at || now)) / 86400000);
       const w = Math.pow(0.5, ageDays / HALF_LIFE_DAYS);
-      const comp = h.duration > 0 ? Math.min(1, h.watched / h.duration) : (h.watched >= 600 ? 1 : 0.5);
+      let comp = h.duration > 0 ? Math.min(1, h.watched / h.duration) : (h.watched >= 600 ? 1 : 0.5);
+      // Explicit votes from the card bar override watch behaviour: want = finished, meh/bait = bailed.
+      if (h.vote) { votes[h.id] = h.vote; comp = h.vote === 'want' ? 1 : 0; }
       const key = h.key || nameKey(h.author);
-      if (key) {
+      if (key && h.vote !== 'channel') {
         const c = channels[key] || (channels[key] = { key, name: h.author || key, n: 0, w: 0, compW: 0, last: 0 });
         c.n++;
         c.w += w;
@@ -213,8 +223,12 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
         if (h.author) { c.name = h.author; byName[h.author.toLowerCase()] = key; }
       }
       const example = (t) => { if (!examples[t]) examples[t] = String(h.title).toLowerCase().split(/[^\p{L}\p{N}]+/u).find((x) => x.startsWith(t)) || t; };
-      if (comp >= 0.5) {
-        for (const t of tokens(h.title)) { terms[t] = (terms[t] || 0) + w; example(t); }
+      if (h.vote === 'meh' || h.vote === 'bait') {
+        const vw = h.vote === 'bait' ? 1.5 * w : w;
+        for (const t of tokens(h.title)) { regretRaw[t] = (regretRaw[t] || 0) + vw; example(t); }
+      } else if (comp >= 0.5) {
+        const tw = h.vote === 'want' ? 2 * w : w;   // an explicit vote counts double
+        for (const t of tokens(h.title)) { terms[t] = (terms[t] || 0) + tw; example(t); }
       } else if (comp < 0.15 && h.watched < 90 && h.duration >= 180) {
         // opened and abandoned within 90 s: a "regret" signal for these title words
         for (const t of tokens(h.title)) { regretRaw[t] = (regretRaw[t] || 0) + w; example(t); }
@@ -231,7 +245,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
       const net = w - (terms[t] || 0);
       if (net >= 1) regret[t] = { w: Math.round(net * 10) / 10, word: examples[t] };
     }
-    return { channels, byName, terms: keep, regret, count: hist.length };
+    return { channels, byName, terms: keep, regret, votes, count: hist.length };
   }
 
   function rebuildProfile() {
@@ -373,6 +387,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
       baitHits: countList(S.baitWords),
       regretHits,
       viewsPerDay: c.views === null || c.ageDays === null ? null : Math.round(c.views / Math.max(c.ageDays, 0.1)),
+      vote: (profile.votes && profile.votes[c.id]) || 'none',
       title: c.title,
       channel: c.channelName,
       durationMin: c.duration === null ? null : Math.round((c.duration / 60) * 10) / 10,
@@ -412,7 +427,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
     if (card.hasAttribute('data-mytube-rec')) card.removeAttribute('data-mytube-rec');
     if (card.hasAttribute('data-mytube-score')) card.removeAttribute('data-mytube-score');
     if (card.style.order) card.style.order = '';
-    for (const b of card.querySelectorAll(':scope > .mytube-score, :scope > .mytube-fb')) b.remove();
+    for (const b of card.querySelectorAll(':scope > .mytube-score, .mytube-bar')) b.remove();
   }
 
   // 👍 / 👎 on the card: ±20 to the channel boost, saved to settings (content.js re-applies).
@@ -432,30 +447,64 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
     });
   }
 
-  function ensureFeedback(card, c) {
-    let fb = card.querySelector(':scope > .mytube-fb');
-    if (!S.feedback) { if (fb) fb.remove(); return; }
-    if (!fb) {
-      fb = document.createElement('span');
-      fb.className = 'mytube-fb';
-      for (const [txt, delta, title] of [['👍', 20, 'More from this channel (+20)'], ['👎', -20, 'Less from this channel (−20)']]) {
+  // Vote on a video from the card bar. Stored on the history entry (one per video) so the
+  // profile learns from it like from a finished / abandoned watch; "channel" also blocks the channel.
+  function vote(c, kind, page) {
+    if (!c || !c.id) return;
+    let e = history.find((h) => h.id === c.id);
+    if (!e) {
+      e = { id: c.id, title: '', author: '', key: '', duration: 0, watched: 0, at: 0 };
+      history.push(e);
+      if (history.length > HISTORY_MAX) history.splice(0, history.length - HISTORY_MAX);
+    }
+    const same = e.vote === kind;
+    e.vote = same ? undefined : kind;
+    if (!e.vote) delete e.vote;
+    e.at = Date.now();
+    if (!e.title && c.title) e.title = c.title;
+    if (!e.author && c.channelName) e.author = c.channelName;
+    if (!e.key && c.channelKey) e.key = c.channelKey;
+    if (c.duration && !e.duration) e.duration = c.duration;
+    log('vote', { videoId: c.id, vote: same ? 'none' : kind, title: c.title, channelKey: c.channelKey, channelName: c.channelName, page });
+    if (kind === 'channel' && !same) feedback(c.channelKey, c.channelName, -1000, c.id);
+    saveHistory();
+    rebuildProfile();
+    schedule(0);
+  }
+
+  const BAR = [
+    ['want', '👍 want', 'More like this. Counts as a finished video for the profile.'],
+    ['meh', '😐 meh', 'Not for me. Counts as an abandoned video.'],
+    ['bait', '🪤 bait', 'Clickbait / trash. Strong negative for these title words.'],
+    ['channel', '⛔ channel', 'Never show this channel (−1000).'],
+  ];
+
+  function ensureBar(card, c, page) {
+    let bar = card.querySelector('.mytube-bar');
+    if (!S.feedback) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      const thumb = card.querySelector('ytd-thumbnail, .yt-lockup-view-model__content-image, .yt-lockup-view-model-wiz__content-image, a#thumbnail');
+      if (!thumb || !thumb.parentElement) return;
+      bar = document.createElement('div');
+      bar.className = 'mytube-bar';
+      for (const [kind, txt, title] of BAR) {
         const b = document.createElement('button');
         b.type = 'button';
+        b.dataset.vote = kind;
         b.textContent = txt;
         b.title = title;
         b.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          feedback(fb.dataset.key, fb.dataset.name, delta, fb.dataset.video);
-          b.classList.add('done');
+          const hit = cache.get(card);
+          vote(hit ? hit.c : c, kind, page);
         });
-        fb.appendChild(b);
+        bar.appendChild(b);
       }
-      card.appendChild(fb);
+      thumb.insertAdjacentElement('afterend', bar);
     }
-    fb.dataset.key = c.channelKey || '';
-    fb.dataset.name = c.channelName || '';
-    fb.dataset.video = c.id || '';
+    const current = (profile.votes && profile.votes[c.id]) || '';
+    for (const b of bar.querySelectorAll('button')) b.classList.toggle('on', b.dataset.vote === current);
   }
 
   // Allow-list mode needs at least one source of positive signals, otherwise everything
@@ -475,7 +524,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
     const shown = state === 'hide' && revealed ? 'dim' : state;
     if (shown) card.setAttribute('data-mytube-rec', shown);
     else if (card.hasAttribute('data-mytube-rec')) card.removeAttribute('data-mytube-rec');
-    ensureFeedback(card, c);
+    ensureBar(card, c, page);
 
     const sortable = S.sort && (page === 'home' || page === 'subs') && card.localName === 'ytd-rich-item-renderer';
     const order = sortable ? String(-Math.round(s)) : '';
@@ -511,7 +560,7 @@ ytd-rich-item-renderer:hover>.mytube-fb,ytd-video-renderer:hover>.mytube-fb,ytd-
       if (!active) { clearCard(card); continue; }
       const { id } = videoIdOf(card);
       if (!id) { clearCard(card); continue; }
-      const sig = `${gen}|${page}|${id}|${watchedPctOf(card)}`;
+      const sig = `${gen}|${page}|${id}|${watchedPctOf(card)}|${(profile.votes && profile.votes[id]) || ''}`;
       let hit = cache.get(card);
       if (!hit || hit.sig !== sig || hit.titleLen === 0) {
         const c = extract(card);

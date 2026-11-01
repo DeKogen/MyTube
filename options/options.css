@@ -269,6 +269,10 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 16px; }
 .yt .yt-score { position: absolute; top: 3px; left: 3px; z-index: 2; padding: 2px 4px; background: rgba(30, 30, 30, .9); border-radius: 3px; font-size: 6.5px; font-weight: 700; cursor: help; }
 .yt .yt-score.neg { background: rgba(170, 40, 40, .95); }
 .yt .yt-score.pos { background: rgba(40, 130, 70, .95); }
+.yt .yt-votebar { display: flex; gap: 2px; margin: 3px 0 1px; }
+.yt .yt-vote { flex: 1; text-align: center; padding: 2px 0; border: 1px solid rgba(255, 255, 255, .15); border-radius: 3px; color: #aaa; font-size: 5.5px; white-space: nowrap; }
+.yt .yt-vote.on { color: #fff; border-color: transparent; }
+.yt .yt-vote.on.want { background: #2d8a4e; }
 .yt .yt-hidden { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); padding: 1px 5px; background: #000; border: 1px solid #666; border-radius: 3px; font-size: 6.5px; color: #ccc; }
 /* sb */
 .yt-sb .yt-primary { padding: 8px; flex: 1; }

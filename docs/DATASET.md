@@ -27,7 +27,8 @@ Common fields: `ts` (ms epoch), `type`. Then by type:
 | `watch_end` | `videoId`, `watched` (total s), `duration`, `completion` (%), `maxPos`, `seeksFwd`, `seeksBack`, `ended`, `rate`, `wallSec` | video changed or player gone |
 | `reaction` | `videoId`, `action` (like, unlike, dislike, undislike) | like / dislike button |
 | `subscribe` | `videoId`, `channelKey`, `channelName`, `action` | subscribe button |
-| `feedback` | `channelKey`, `channelName`, `delta`, `videoId`, `source` | 👍 / 👎 on a card |
+| `vote` | `videoId`, `vote` (want, meh, bait, channel, none = undone), `title`, `channelKey`, `channelName`, `page` | vote bar under a thumbnail |
+| `feedback` | `channelKey`, `channelName`, `delta`, `videoId`, `source` | channel boost change (popup, "channel" vote) |
 | `reveal` | `page`, `hidden`, `on` | "N hidden · show" chip |
 | `sb_skip` / `sb_undo` | `videoId`, `category`, `start`, `end`, `uuid` | SponsorBlock |
 

@@ -254,9 +254,11 @@ html:not([dark]) #mytube-verdict button{background:rgba(0,0,0,.05);color:#333;bo
         if (h.author) { c.name = h.author; byName[h.author.toLowerCase()] = key; }
       }
       const example = (t) => { if (!examples[t]) examples[t] = String(h.title).toLowerCase().split(/[^\p{L}\p{N}]+/u).find((x) => x.startsWith(t)) || t; };
-      const neg = h.verdict === 'waste' || h.verdict === 'bait' || (!h.verdict && (h.vote === 'meh' || h.vote === 'bait'));
-      if (neg) {
-        const vw = (h.verdict === 'bait' ? 2 : h.verdict === 'waste' ? 1 : h.vote === 'bait' ? 1.5 : 1) * w;
+      // "waste" says the video was poor, not the topic: it affects the channel only, never the title words.
+      if (h.verdict === 'waste') {
+        /* no term signal */
+      } else if (h.verdict === 'bait' || (!h.verdict && (h.vote === 'meh' || h.vote === 'bait'))) {
+        const vw = (h.verdict === 'bait' ? 2 : h.vote === 'bait' ? 1.5 : 1) * w;
         for (const t of tokens(h.title)) { regretRaw[t] = (regretRaw[t] || 0) + vw; example(t); }
       } else if (comp >= 0.5) {
         // explicit judgements weigh more than plain behaviour
@@ -614,7 +616,7 @@ html:not([dark]) #mytube-verdict button{background:rgba(0,0,0,.05);color:#333;bo
   const VERDICTS = [
     ['great', '⭐ great', 'More of this. Strong positive for the title words, channel +10.'],
     ['worth', '👍 worth it', 'Good one. Counts as a finished video with double weight.'],
-    ['waste', '👎 waste', 'Wasted time. Negative for the title words, channel −10.'],
+    ['waste', '👎 waste', 'Wasted time. The video was poor, not the topic: channel −10, title words untouched.'],
     ['bait', '🪤 bait', 'Promised more than it delivered. Strong negative, channel −20.'],
   ];
   const VERDICT_BOOST = { great: 10, waste: -10, bait: -20 };

@@ -230,7 +230,8 @@ function renderRecsStatic() {
     `<label class="toggle">${switchHtml(`data-only="${p}"`, r.onlyPositive[p])}<span class="text">${esc(PAGE_LABELS[p] || p)}</span></label>`).join('') + '</div>';
   $('r-chip').checked = r.hiddenChip;
   $('r-feedback').checked = r.feedback;
-  $('r-verdict').checked = r.verdictBar;
+  $('r-tagbar').checked = r.tagBar;
+  renderTags();
   $('r-interests').value = r.interests.join('\n');
   $('r-avoid').value = r.avoid.join('\n');
   $('r-bait').value = r.baitWords.join('\n');
@@ -258,6 +259,16 @@ function renderRecsRules() {
     .join('');
 }
 
+const WEIGHTS = [3, 2, 1, 0, -1, -2, -3];
+function renderTags() {
+  $('r-tags').innerHTML = S.recs.tags.map((t, i) => `<div class="tag-item" data-i="${i}">
+      <input data-f="label" value="${esc(t.label)}" placeholder="Label">
+      <select data-f="weight">${WEIGHTS.map((w) => `<option value="${w}"${w === t.weight ? ' selected' : ''}>${w > 0 ? '+' + w : w}</option>`).join('')}</select>
+      <label class="inline-check"><input type="checkbox" data-f="words"${t.words ? ' checked' : ''}> words</label>
+      <span><button class="icon" data-act="up" title="Up">↑</button><button class="icon" data-act="down" title="Down">↓</button><button class="icon danger" data-act="del" title="Delete">✕</button></span>
+    </div>`).join('');
+}
+
 function renderChannels() {
   const entries = Object.entries(S.recs.channels);
   if (!entries.length) {
@@ -275,7 +286,7 @@ function renderChannels() {
 }
 
 function renderProfile() {
-  const p = MYTUBE_RECS.buildProfile(HISTORY);
+  const p = MYTUBE_RECS.buildProfile(HISTORY, S.recs.tags);
   MYTUBE_PREVIEW.update(S, p);
   const chans = Object.values(p.channels).sort((a, b) => b.affinity - a.affinity || b.n - a.n);
   const terms = Object.entries(p.terms).sort((a, b) => b[1].w - a[1].w).slice(0, 30);
@@ -463,7 +474,38 @@ function bindRecs() {
   });
   $('r-chip').addEventListener('change', (e) => { r().hiddenChip = e.target.checked; save(); });
   $('r-feedback').addEventListener('change', (e) => { r().feedback = e.target.checked; save(); });
-  $('r-verdict').addEventListener('change', (e) => { r().verdictBar = e.target.checked; save(); });
+  $('r-tagbar').addEventListener('change', (e) => { r().tagBar = e.target.checked; save(); });
+  $('r-tags').addEventListener('input', (e) => {
+    const row = e.target.closest('.tag-item');
+    if (!row) return;
+    const t = r().tags[+row.dataset.i];
+    const f = e.target.dataset.f;
+    if (f === 'label') t.label = e.target.value;
+    else if (f === 'weight') t.weight = Number(e.target.value);
+    else if (f === 'words') t.words = e.target.checked;
+    save();
+  });
+  $('r-tags').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const i = +btn.closest('.tag-item').dataset.i;
+    const tags = r().tags;
+    if (btn.dataset.act === 'del') tags.splice(i, 1);
+    else if (btn.dataset.act === 'up' && i > 0) [tags[i - 1], tags[i]] = [tags[i], tags[i - 1]];
+    else if (btn.dataset.act === 'down' && i < tags.length - 1) [tags[i + 1], tags[i]] = [tags[i], tags[i + 1]];
+    save();
+    renderTags();
+  });
+  $('r-tag-add').addEventListener('click', () => {
+    const label = $('r-tag-label').value.trim();
+    if (!label) return;
+    let id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'tag';
+    while (r().tags.some((t) => t.id === id)) id += '2';
+    r().tags.push({ id, label: label.slice(0, 32), weight: Number($('r-tag-weight').value), words: $('r-tag-words').checked });
+    $('r-tag-label').value = '';
+    save();
+    renderTags();
+  });
   const listOf = (el) => el.value.split(/\r?\n|,/).map((w) => w.trim()).filter(Boolean);
   $('r-interests').addEventListener('input', (e) => { r().interests = listOf(e.target); save(); });
   $('r-avoid').addEventListener('input', (e) => { r().avoid = listOf(e.target); save(); });

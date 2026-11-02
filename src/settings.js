@@ -1,7 +1,7 @@
 // Shared settings helpers: defaults, merge, load, save.
 // Used by content.js, options, popup and background (via importScripts).
 
-const MYTUBE_SETTINGS_VERSION = 8;
+const MYTUBE_SETTINGS_VERSION = 9;
 const MYTUBE_OPS = ['<', '<=', '>', '>=', '=', '!='];
 
 function mytubeId() {
@@ -71,7 +71,8 @@ function mytubeDefaults() {
       onlyPositive: { home: true, subs: false, search: false, related: true, channel: false, other: false },
       hiddenChip: true,
       feedback: true,
-      verdictBar: true,
+      tagBar: true,
+      tags: MYTUBE_DEFAULT_TAGS.map((t) => ({ ...t })),
       interests: [],
       avoid: [],
       baitWords: [
@@ -83,14 +84,14 @@ function mytubeDefaults() {
       learn: { enabled: true },
       channels: {},
       rules: [
-        { enabled: true, name: 'Verdict: great', score: 100,
-          when: [{ key: 'verdict', op: '=', value: 'great' }] },
-        { enabled: true, name: 'Verdict: worth it', score: 50,
-          when: [{ key: 'verdict', op: '=', value: 'worth' }] },
-        { enabled: true, name: 'Verdict: waste', score: -100,
-          when: [{ key: 'verdict', op: '=', value: 'waste' }] },
-        { enabled: true, name: 'Verdict: bait', score: -100,
-          when: [{ key: 'verdict', op: '=', value: 'bait' }] },
+        { enabled: true, name: 'Tagged positive', score: 100,
+          when: [{ key: 'tagScore', op: '>=', value: 1 }] },
+        { enabled: true, name: 'Tagged negative', score: -100,
+          when: [{ key: 'tagScore', op: '<=', value: -1 }] },
+        { enabled: true, name: 'Channel I tag well', score: 20,
+          when: [{ key: 'channelTagged', op: '>=', value: 2 }, { key: 'channelTagAvg', op: '>=', value: 1.5 }] },
+        { enabled: true, name: 'Channel I tag badly', score: -25,
+          when: [{ key: 'channelTagged', op: '>=', value: 2 }, { key: 'channelTagAvg', op: '<=', value: -1 }] },
         { enabled: true, name: 'Voted: want', score: 100,
           when: [{ key: 'vote', op: '=', value: 'want' }] },
         { enabled: true, name: 'Voted: meh', score: -100,
@@ -142,6 +143,20 @@ function mytubeDefaults() {
 
 const MYTUBE_RECS_OPS_ALL = MYTUBE_OPS.concat(['contains', '!contains', '~']);
 
+// Tags for the watch page bar: weight −3…3, words = also teaches the title-word profile.
+const MYTUBE_DEFAULT_TAGS = [
+  { id: 'quality', label: 'quality', weight: 2, words: false },
+  { id: 'useful', label: 'useful', weight: 2, words: true },
+  { id: 'interesting', label: 'interesting', weight: 2, words: true },
+  { id: 'fun', label: 'fun', weight: 1, words: true },
+  { id: 'calm', label: 'calm', weight: 1, words: false },
+  { id: 'boring', label: 'boring', weight: -1, words: false },
+  { id: 'empty', label: 'empty', weight: -2, words: false },
+  { id: 'toolong', label: 'too long', weight: -1, words: false },
+  { id: 'bait', label: 'bait', weight: -3, words: true },
+  { id: 'rage', label: 'rage / drama', weight: -3, words: true },
+];
+
 // Default rule sets from earlier versions, by name. Untouched sets are replaced on migration.
 const MYTUBE_LEGACY_QUALITY = [
   ['Экономия трафика в браузере', 'Медленная сеть (< 1.5 Мбит/с)', 'Средняя сеть (< 4 Мбит/с)',
@@ -164,6 +179,12 @@ const MYTUBE_LEGACY_RECS = [
     'Clickbait: ALL CAPS title', 'Clickbait: too many "!"', 'Example: unfinished goes up', 'Example: shorter than 2 min',
     'Example: longer than 3 h', 'Example: on Home, older than a year', 'Example: under 1000 views', 'Example: word in title'],
   ['Voted: want', 'Voted: meh', 'Voted: bait', 'Already watched (≥ 90 %)', 'Favourite channel (from history)', 'Channel I rarely finish',
+    'Looks like what I watch (title keywords)', 'Matches my interests', 'New channel on my interests', 'New channel on my topics',
+    'On my avoid list', 'Bait words in title', 'Looks like videos I bail on', 'Viral from a channel I never watched',
+    'Clickbait: ALL CAPS title', 'Clickbait: too many "!"', 'Example: unfinished goes up', 'Example: shorter than 2 min',
+    'Example: longer than 3 h', 'Example: on Home, older than a year', 'Example: under 1000 views', 'Example: word in title'],
+  ['Verdict: great', 'Verdict: worth it', 'Verdict: waste', 'Verdict: bait', 'Voted: want', 'Voted: meh', 'Voted: bait',
+    'Already watched (≥ 90 %)', 'Favourite channel (from history)', 'Channel I rarely finish',
     'Looks like what I watch (title keywords)', 'Matches my interests', 'New channel on my interests', 'New channel on my topics',
     'On my avoid list', 'Bait words in title', 'Looks like videos I bail on', 'Viral from a channel I never watched',
     'Clickbait: ALL CAPS title', 'Clickbait: too many "!"', 'Example: unfinished goes up', 'Example: shorter than 2 min',
@@ -264,7 +285,15 @@ function mytubeMerge(stored) {
     if (r.onlyPositive && typeof r.onlyPositive === 'object') {
       for (const k of Object.keys(o.onlyPositive)) if (typeof r.onlyPositive[k] === 'boolean') o.onlyPositive[k] = r.onlyPositive[k];
     }
-    for (const k of ['hiddenChip', 'feedback', 'verdictBar']) if (typeof r[k] === 'boolean') o[k] = r[k];
+    for (const k of ['hiddenChip', 'feedback', 'tagBar']) if (typeof r[k] === 'boolean') o[k] = r[k];
+    if (typeof r.verdictBar === 'boolean') o.tagBar = r.verdictBar;
+    if (Array.isArray(r.tags)) {
+      const tags = r.tags
+        .filter((t) => t && typeof t === 'object' && typeof t.id === 'string' && /^[a-z0-9_-]{1,32}$/.test(t.id))
+        .map((t) => ({ id: t.id, label: typeof t.label === 'string' && t.label.trim() ? t.label.trim().slice(0, 32) : t.id,
+          weight: Math.max(-3, Math.min(3, Math.round(Number(t.weight) || 0))), words: t.words === true }));
+      if (tags.length) o.tags = tags;
+    }
     for (const k of ['interests', 'avoid', 'baitWords']) {
       if (Array.isArray(r[k])) o[k] = r[k].map((w) => String(w).trim()).filter(Boolean);
     }
@@ -277,7 +306,7 @@ function mytubeMerge(stored) {
         o.channels[key] = { name: typeof v.name === 'string' && v.name ? v.name : key, boost };
       }
     }
-    if (Array.isArray(r.rules) && !(Number(stored.version) < 8 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
+    if (Array.isArray(r.rules) && !(Number(stored.version) < 9 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
       o.rules = r.rules
         .filter((x) => x && typeof x === 'object')
         .map((x) => ({

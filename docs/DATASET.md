@@ -28,7 +28,7 @@ Common fields: `ts` (ms epoch), `type`. Then by type:
 | `reaction` | `videoId`, `action` (like, unlike, dislike, undislike) | like / dislike button |
 | `subscribe` | `videoId`, `channelKey`, `channelName`, `action` | subscribe button |
 | `vote` | `videoId`, `vote` (want, meh, bait, channel, none = undone), `title`, `channelKey`, `channelName`, `page` | vote bar under a thumbnail |
-| `verdict` | `videoId`, `verdict` (great, worth, waste, bait, none = undone), `title`, `channelKey`, `channelName`, `watched`, `duration` | verdict bar under the player, after watching |
+| `tags` | `videoId`, `tags[]` (ids from the user's tag list), `tagScore` (sum of weights), `title`, `channelKey`, `channelName`, `watched`, `duration` | tag bar under the player, after watching; the full current tag set per video |
 | `feedback` | `channelKey`, `channelName`, `delta`, `videoId`, `source` | channel boost change (popup, "channel" vote) |
 | `reveal` | `page`, `hidden`, `on` | "N hidden · show" chip |
 | `sb_skip` / `sb_undo` | `videoId`, `category`, `start`, `end`, `uuid` | SponsorBlock |

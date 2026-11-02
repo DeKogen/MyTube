@@ -87,7 +87,7 @@ Signals added for this:
 - **Bait words** list (editable, ru/en) → `baitHits`.
 - **Regret learning**: a video opened and abandoned within 90 s marks its title words as "regret" terms → `regretHits`.
 - `viewsPerDay` for "viral from a channel I never watched".
-- Verdict bar under the player after watching: great / worth it / waste / bait (`verdict` key). waste affects the channel only; bait also penalises the title words. It glows "How was it?" at 80 % or at the end.
+- Tag bar under the player after watching: multi-select tags (quality, useful, interesting, fun, calm, boring, empty, too long, bait, rage…), each with a weight −3…3 and a "words" flag. Positive sum counts as finished, negative as abandoned; only "words" tags teach the title-word profile. Keys: `tagScore`, `channelTagAvg`, `channelTagged`. The list is editable in options. It glows "How was it?" at 80 % or at the end.
 - Vote bar under every thumbnail: want / meh / bait / channel. Stored per video (`vote` key, ±100 by default), teaches the profile like a finished or abandoned watch, logged to the dataset as a label.
 
 History is not part of the settings export; it has its own download and clear buttons.

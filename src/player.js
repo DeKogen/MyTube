@@ -324,7 +324,7 @@
       track.pos = t;
       if (t > track.maxPos) track.maxPos = t;
     }
-    if (state === 0) track.ended = true;
+    if (state === 0 && !track.ended) { track.ended = true; window.postMessage({ source: 'mytube-player', type: 'ended', id }, '*'); }
     try { const r = p.getPlaybackRate(); if (r > 0) track.rate = r; } catch (e) { /* no API */ }
     if (state === 1 && typeof t === 'number') {
       if (track.lastT !== null) {

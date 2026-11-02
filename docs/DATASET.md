@@ -28,6 +28,7 @@ Common fields: `ts` (ms epoch), `type`. Then by type:
 | `reaction` | `videoId`, `action` (like, unlike, dislike, undislike) | like / dislike button |
 | `subscribe` | `videoId`, `channelKey`, `channelName`, `action` | subscribe button |
 | `vote` | `videoId`, `vote` (want, meh, bait, channel, none = undone), `title`, `channelKey`, `channelName`, `page` | vote bar under a thumbnail |
+| `verdict` | `videoId`, `verdict` (great, worth, waste, bait, none = undone), `title`, `channelKey`, `channelName`, `watched`, `duration` | verdict bar under the player, after watching |
 | `feedback` | `channelKey`, `channelName`, `delta`, `videoId`, `source` | channel boost change (popup, "channel" vote) |
 | `reveal` | `page`, `hidden`, `on` | "N hidden · show" chip |
 | `sb_skip` / `sb_undo` | `videoId`, `category`, `start`, `end`, `uuid` | SponsorBlock |
@@ -36,6 +37,7 @@ Notes:
 
 - `watched` counts seconds actually played; seeking does not add time. `completion` = min(watched, duration) / duration.
 - A watch with `completion < 15`, `watched < 90` and `duration ≥ 180` is what the recommendation engine treats as "regret".
+- `vote` is the expectation before the click, `verdict` the judgement after watching; both exist for the same video when the user did both.
 - Impressions include the engine's `score` and `why`, so labels and features of the current heuristic are both available.
 - Thumbnails are URLs, not pixels; fetch them later if a vision model needs them.
 - The log keeps the last 200 000 events; older ones are trimmed.

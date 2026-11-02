@@ -1,7 +1,7 @@
 // Shared settings helpers: defaults, merge, load, save.
 // Used by content.js, options, popup and background (via importScripts).
 
-const MYTUBE_SETTINGS_VERSION = 7;
+const MYTUBE_SETTINGS_VERSION = 8;
 const MYTUBE_OPS = ['<', '<=', '>', '>=', '=', '!='];
 
 function mytubeId() {
@@ -71,6 +71,7 @@ function mytubeDefaults() {
       onlyPositive: { home: true, subs: false, search: false, related: true, channel: false, other: false },
       hiddenChip: true,
       feedback: true,
+      verdictBar: true,
       interests: [],
       avoid: [],
       baitWords: [
@@ -82,6 +83,14 @@ function mytubeDefaults() {
       learn: { enabled: true },
       channels: {},
       rules: [
+        { enabled: true, name: 'Verdict: great', score: 100,
+          when: [{ key: 'verdict', op: '=', value: 'great' }] },
+        { enabled: true, name: 'Verdict: worth it', score: 50,
+          when: [{ key: 'verdict', op: '=', value: 'worth' }] },
+        { enabled: true, name: 'Verdict: waste', score: -100,
+          when: [{ key: 'verdict', op: '=', value: 'waste' }] },
+        { enabled: true, name: 'Verdict: bait', score: -100,
+          when: [{ key: 'verdict', op: '=', value: 'bait' }] },
         { enabled: true, name: 'Voted: want', score: 100,
           when: [{ key: 'vote', op: '=', value: 'want' }] },
         { enabled: true, name: 'Voted: meh', score: -100,
@@ -150,6 +159,11 @@ const MYTUBE_LEGACY_RECS = [
     'Example: unfinished goes up', 'Example: shorter than 2 min', 'Example: longer than 3 h',
     'Example: on Home, older than a year', 'Example: under 1000 views', 'Example: word in title'],
   ['Already watched (≥ 90 %)', 'Favourite channel (from history)', 'Channel I rarely finish',
+    'Looks like what I watch (title keywords)', 'Matches my interests', 'New channel on my interests', 'New channel on my topics',
+    'On my avoid list', 'Bait words in title', 'Looks like videos I bail on', 'Viral from a channel I never watched',
+    'Clickbait: ALL CAPS title', 'Clickbait: too many "!"', 'Example: unfinished goes up', 'Example: shorter than 2 min',
+    'Example: longer than 3 h', 'Example: on Home, older than a year', 'Example: under 1000 views', 'Example: word in title'],
+  ['Voted: want', 'Voted: meh', 'Voted: bait', 'Already watched (≥ 90 %)', 'Favourite channel (from history)', 'Channel I rarely finish',
     'Looks like what I watch (title keywords)', 'Matches my interests', 'New channel on my interests', 'New channel on my topics',
     'On my avoid list', 'Bait words in title', 'Looks like videos I bail on', 'Viral from a channel I never watched',
     'Clickbait: ALL CAPS title', 'Clickbait: too many "!"', 'Example: unfinished goes up', 'Example: shorter than 2 min',
@@ -250,7 +264,7 @@ function mytubeMerge(stored) {
     if (r.onlyPositive && typeof r.onlyPositive === 'object') {
       for (const k of Object.keys(o.onlyPositive)) if (typeof r.onlyPositive[k] === 'boolean') o.onlyPositive[k] = r.onlyPositive[k];
     }
-    for (const k of ['hiddenChip', 'feedback']) if (typeof r[k] === 'boolean') o[k] = r[k];
+    for (const k of ['hiddenChip', 'feedback', 'verdictBar']) if (typeof r[k] === 'boolean') o[k] = r[k];
     for (const k of ['interests', 'avoid', 'baitWords']) {
       if (Array.isArray(r[k])) o[k] = r[k].map((w) => String(w).trim()).filter(Boolean);
     }
@@ -263,7 +277,7 @@ function mytubeMerge(stored) {
         o.channels[key] = { name: typeof v.name === 'string' && v.name ? v.name : key, boost };
       }
     }
-    if (Array.isArray(r.rules) && !(Number(stored.version) < 7 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
+    if (Array.isArray(r.rules) && !(Number(stored.version) < 8 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
       o.rules = r.rules
         .filter((x) => x && typeof x === 'object')
         .map((x) => ({

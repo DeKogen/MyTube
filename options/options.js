@@ -230,6 +230,7 @@ function renderRecsStatic() {
     `<label class="toggle">${switchHtml(`data-only="${p}"`, r.onlyPositive[p])}<span class="text">${esc(PAGE_LABELS[p] || p)}</span></label>`).join('') + '</div>';
   $('r-chip').checked = r.hiddenChip;
   $('r-feedback').checked = r.feedback;
+  $('r-verdict').checked = r.verdictBar;
   $('r-interests').value = r.interests.join('\n');
   $('r-avoid').value = r.avoid.join('\n');
   $('r-bait').value = r.baitWords.join('\n');
@@ -462,6 +463,7 @@ function bindRecs() {
   });
   $('r-chip').addEventListener('change', (e) => { r().hiddenChip = e.target.checked; save(); });
   $('r-feedback').addEventListener('change', (e) => { r().feedback = e.target.checked; save(); });
+  $('r-verdict').addEventListener('change', (e) => { r().verdictBar = e.target.checked; save(); });
   const listOf = (el) => el.value.split(/\r?\n|,/).map((w) => w.trim()).filter(Boolean);
   $('r-interests').addEventListener('input', (e) => { r().interests = listOf(e.target); save(); });
   $('r-avoid').addEventListener('input', (e) => { r().avoid = listOf(e.target); save(); });

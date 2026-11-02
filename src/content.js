@@ -104,6 +104,9 @@
     } else if (e.data.type === 'watch') {
       MYTUBE_RECS.recordWatch(e.data.rec);
       MYTUBE_LOG.event('watch_progress', { videoId: e.data.rec.id, watched: e.data.rec.watched, position: e.data.rec.position, rate: e.data.rec.rate });
+      if (e.data.rec.duration > 0 && e.data.rec.position / e.data.rec.duration >= 0.8) MYTUBE_RECS.askVerdict(e.data.rec.id);
+    } else if (e.data.type === 'ended') {
+      MYTUBE_RECS.askVerdict(e.data.id);
     } else if (e.data.type === 'watch-start') {
       const ch = MYTUBE_RECS.currentChannel ? MYTUBE_RECS.currentChannel(e.data.rec.id) : null;
       MYTUBE_LOG.event('watch_start', {

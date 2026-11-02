@@ -36,6 +36,7 @@ const MYTUBE_RECS_KEYS = [
   { k: 'baitHits', t: 'number', l: 'Matches with the bait words list' },
   { k: 'viewsPerDay', t: 'number', l: 'Views per day since upload' },
   { k: 'vote', t: 'enum', l: 'My vote on this video (card bar)', values: ['none', 'want', 'meh', 'bait', 'channel'] },
+  { k: 'verdict', t: 'enum', l: 'My verdict after watching (watch page bar)', values: ['none', 'great', 'worth', 'waste', 'bait'] },
 ];
 
 const MYTUBE_RECS = (() => {
@@ -72,6 +73,18 @@ const MYTUBE_RECS = (() => {
 html[dark] .mytube-bar button,.mytube-bar button{color:#aaa}
 html:not([dark]) .mytube-bar button{background:rgba(0,0,0,.05);color:#555;border-color:rgba(0,0,0,.12)}
 html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
+#mytube-verdict{display:flex;align-items:center;gap:6px;margin:10px 0 2px;padding:6px 10px;border:1px solid rgba(255,255,255,.12);border-radius:10px;font:12px system-ui,Segoe UI,sans-serif;color:#aaa;transition:border-color .3s,box-shadow .3s}
+#mytube-verdict .lbl{margin-right:4px;font-weight:600}
+#mytube-verdict button{background:rgba(255,255,255,.06);color:#ccc;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:5px 11px;cursor:pointer;font:inherit}
+#mytube-verdict button:hover{background:rgba(255,255,255,.14);color:#fff}
+#mytube-verdict button.on{color:#fff;border-color:transparent}
+#mytube-verdict button.on[data-verdict="great"]{background:#b8860b}
+#mytube-verdict button.on[data-verdict="worth"]{background:#2d8a4e}
+#mytube-verdict button.on[data-verdict="waste"]{background:#6b5a3a}
+#mytube-verdict button.on[data-verdict="bait"]{background:#a53030}
+#mytube-verdict.ask{border-color:#f0b53c;box-shadow:0 0 0 3px rgba(240,181,60,.18);color:#f0b53c}
+html:not([dark]) #mytube-verdict{border-color:rgba(0,0,0,.12);color:#555}
+html:not([dark]) #mytube-verdict button{background:rgba(0,0,0,.05);color:#333;border-color:rgba(0,0,0,.12)}
 #mytube-chip{position:fixed;left:16px;bottom:16px;z-index:2147483000;background:rgba(20,20,20,.92);color:#ddd;border:1px solid #444;border-radius:16px;padding:6px 12px;font:12px system-ui,Segoe UI,sans-serif;cursor:pointer}
 #mytube-chip:hover{background:#333}
 #mytube-chip.on{border-color:#f0b53c;color:#f0b53c}
@@ -221,6 +234,7 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
     const regretRaw = {};
     const examples = {};
     const votes = {};
+    const verdicts = {};
     for (const h of hist) {
       if (!h || !h.id) continue;
       const ageDays = Math.max(0, (now - (h.at || now)) / 86400000);
@@ -228,6 +242,8 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
       let comp = h.duration > 0 ? Math.min(1, h.watched / h.duration) : (h.watched >= 600 ? 1 : 0.5);
       // Explicit votes from the card bar override watch behaviour: want = finished, meh/bait = bailed.
       if (h.vote) { votes[h.id] = h.vote; comp = h.vote === 'want' ? 1 : 0; }
+      // A post-watch verdict from the watch page outranks both behaviour and the card vote.
+      if (h.verdict) { verdicts[h.id] = h.verdict; comp = h.verdict === 'great' || h.verdict === 'worth' ? 1 : 0; }
       const key = h.key || nameKey(h.author);
       if (key && h.vote !== 'channel') {
         const c = channels[key] || (channels[key] = { key, name: h.author || key, n: 0, w: 0, compW: 0, last: 0 });
@@ -238,11 +254,13 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
         if (h.author) { c.name = h.author; byName[h.author.toLowerCase()] = key; }
       }
       const example = (t) => { if (!examples[t]) examples[t] = String(h.title).toLowerCase().split(/[^\p{L}\p{N}]+/u).find((x) => x.startsWith(t)) || t; };
-      if (h.vote === 'meh' || h.vote === 'bait') {
-        const vw = h.vote === 'bait' ? 1.5 * w : w;
+      const neg = h.verdict === 'waste' || h.verdict === 'bait' || (!h.verdict && (h.vote === 'meh' || h.vote === 'bait'));
+      if (neg) {
+        const vw = (h.verdict === 'bait' ? 2 : h.verdict === 'waste' ? 1 : h.vote === 'bait' ? 1.5 : 1) * w;
         for (const t of tokens(h.title)) { regretRaw[t] = (regretRaw[t] || 0) + vw; example(t); }
       } else if (comp >= 0.5) {
-        const tw = h.vote === 'want' ? 2 * w : w;   // an explicit vote counts double
+        // explicit judgements weigh more than plain behaviour
+        const tw = (h.verdict === 'great' ? 3 : h.verdict === 'worth' || h.vote === 'want' ? 2 : 1) * w;
         for (const t of tokens(h.title)) { terms[t] = (terms[t] || 0) + tw; example(t); }
       } else if (comp < 0.15 && h.watched < 90 && h.duration >= 180) {
         // opened and abandoned within 90 s: a "regret" signal for these title words
@@ -260,7 +278,7 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
       const net = w - (terms[t] || 0);
       if (net >= 1) regret[t] = { w: Math.round(net * 10) / 10, word: examples[t] };
     }
-    return { channels, byName, terms: keep, regret, votes, count: hist.length };
+    return { channels, byName, terms: keep, regret, votes, verdicts, count: hist.length };
   }
 
   function rebuildProfile() {
@@ -417,6 +435,7 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
       regretHits,
       viewsPerDay: c.views === null || c.ageDays === null ? null : Math.round(c.views / Math.max(c.ageDays, 0.1)),
       vote: (profile.votes && profile.votes[c.id]) || 'none',
+      verdict: (profile.verdicts && profile.verdicts[c.id]) || 'none',
       title: c.title,
       channel: c.channelName,
       durationMin: c.duration === null ? null : Math.round((c.duration / 60) * 10) / 10,
@@ -591,9 +610,95 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
     return state;
   }
 
+  // ---------- verdict bar on the watch page ----------
+  const VERDICTS = [
+    ['great', '⭐ great', 'More of this. Strong positive for the title words, channel +10.'],
+    ['worth', '👍 worth it', 'Good one. Counts as a finished video with double weight.'],
+    ['waste', '👎 waste', 'Wasted time. Negative for the title words, channel −10.'],
+    ['bait', '🪤 bait', 'Promised more than it delivered. Strong negative, channel −20.'],
+  ];
+  const VERDICT_BOOST = { great: 10, waste: -10, bait: -20 };
+  let askFor = '';   // videoId for which the bar should ask (80 % watched or ended)
+
+  function watchTitle() {
+    const h1 = document.querySelector('ytd-watch-metadata h1, #title h1, h1.ytd-watch-metadata');
+    const t = h1 ? (h1.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    return t || document.title.replace(/\s*-\s*YouTube\s*$/, '').trim();
+  }
+
+  function verdict(kind) {
+    const id = new URLSearchParams(location.search).get('v') || '';
+    if (!id) return;
+    const ch = currentChannel(id);
+    let e = history.find((h) => h.id === id);
+    if (!e) {
+      e = { id, title: '', author: '', key: '', duration: 0, watched: 0, at: 0 };
+      history.push(e);
+      if (history.length > HISTORY_MAX) history.splice(0, history.length - HISTORY_MAX);
+    }
+    const same = e.verdict === kind;
+    if (same) delete e.verdict; else e.verdict = kind;
+    e.at = Date.now();
+    if (!e.title) e.title = watchTitle();
+    if (ch) { if (ch.key && !e.key) e.key = ch.key; if (ch.name && !e.author) e.author = ch.name; }
+    log('verdict', { videoId: id, verdict: same ? 'none' : kind, title: e.title, channelKey: e.key, channelName: e.author, watched: e.watched, duration: e.duration });
+    const delta = same ? 0 : VERDICT_BOOST[kind] || 0;
+    if (delta && (e.key || e.author)) {
+      mytubeLoad().then((s) => {
+        const k = e.key || nameKey(e.author);
+        const prev = s.recs.channels[k];
+        const boost = Math.max(-100, Math.min(60, (prev ? prev.boost : 0) + delta));
+        s.recs.channels[k] = { name: e.author || k, boost };
+        log('feedback', { channelKey: k, channelName: e.author, delta, videoId: id, source: 'verdict' });
+        return mytubeSave(s);
+      });
+    }
+    saveHistory();
+    rebuildProfile();
+    renderVerdictBar();
+  }
+
+  function renderVerdictBar() {
+    const id = location.pathname.startsWith('/watch') ? new URLSearchParams(location.search).get('v') || '' : '';
+    let bar = document.getElementById('mytube-verdict');
+    if (!id || !S || !S.enabled || !S.verdictBar) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      const host = document.querySelector('ytd-watch-flexy #below, ytd-watch-flexy #primary-inner');
+      const meta = host && host.querySelector('ytd-watch-metadata');
+      if (!host) return;
+      bar = document.createElement('div');
+      bar.id = 'mytube-verdict';
+      const label = document.createElement('span');
+      label.className = 'lbl';
+      bar.appendChild(label);
+      for (const [kind, txt, title] of VERDICTS) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.verdict = kind;
+        b.textContent = txt;
+        b.title = title;
+        b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); verdict(kind); });
+        bar.appendChild(b);
+      }
+      if (meta) meta.insertAdjacentElement('beforebegin', bar); else host.prepend(bar);
+    }
+    const current = (profile.verdicts && profile.verdicts[id]) || '';
+    for (const b of bar.querySelectorAll('button')) b.classList.toggle('on', b.dataset.verdict === current);
+    const ask = !current && askFor === id;
+    bar.classList.toggle('ask', ask);
+    bar.querySelector('.lbl').textContent = current ? 'Your verdict' : ask ? 'How was it?' : 'MyTube';
+  }
+
+  function askVerdict(id) {
+    if (askFor === id) return;
+    askFor = id;
+    renderVerdictBar();
+  }
+
   function scan() {
     if (!S || !S.enabled) return;
     const page = pageType();
+    if (page === 'related') renderVerdictBar(); else { const vb = document.getElementById('mytube-verdict'); if (vb) vb.remove(); }
     const active = !SKIP_PATH.test(location.pathname) && !!S.pages[page];
     gateOn = gateReady(S, profile);
     const counts = { scored: 0, hidden: 0, dimmed: 0, cards: 0, titled: 0, bars: 0 };
@@ -819,7 +924,7 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
   }
 
   return {
-    setSettings, recordWatch, status, schedule, buildProfile, normalizeChannelInput, scoreWith, currentChannel, gateReady, KEYS: MYTUBE_RECS_KEYS,
+    setSettings, recordWatch, status, schedule, buildProfile, normalizeChannelInput, scoreWith, currentChannel, gateReady, askVerdict, KEYS: MYTUBE_RECS_KEYS,
     // internals, for tests and console debugging
     _: { parseViews, parseAgeDays, tokens, cmp, extract, score, channelKeyFromHref },
   };

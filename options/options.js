@@ -70,7 +70,7 @@ function renderToggle(it) {
   const on = !!S.toggles[it.id];
   const dim = it.requires && !it.requires.every((id) => S.toggles[id]);
   return `<label class="toggle${dim ? ' dim' : ''}" data-row="${it.id}">${switchHtml(`data-toggle="${it.id}"`, on)}
-    <span class="text"><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}${it.words ? `<small>Matches badges: ${esc(it.words.join(', '))}</small>` : ''}${it.pattern ? `<small>Badge regex: ${esc(it.pattern)}</small>` : ''}${it.css ? `<code>${esc(it.css)}</code>` : ''}${it.action ? '<small>Behaviour (not CSS)</small>' : ''}</span></label>`;
+    <span class="text"><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}${it.words ? `<small>Matches badges: ${esc(it.words.join(', '))}</small>` : ''}${it.pattern ? `<small>Badge regex: ${esc(it.pattern)}</small>` : ''}${it.css ? `<code>${esc(it.css)}</code>` : ''}${it.style ? `<code>${esc(it.style)}</code>` : ''}${it.action ? '<small>Behaviour (not CSS)</small>' : ''}</span></label>`;
 }
 
 // ---------- preview wiring ----------

@@ -4,6 +4,7 @@
 //   label    — label in options
 //   hint     — optional explanation
 //   css      — selector(s) hidden via display:none
+//   style    — raw CSS applied as is (for layout changes rather than hiding)
 //   action   — behaviour implemented in content.js (instead of or along with css)
 //   requires — active only when these toggles are on
 //   def      — on by default (the "clean" set)
@@ -91,6 +92,10 @@ const MYTUBE_REGISTRY = [
   { id: 'secondary', group: 'watch', def: false,
     label: 'Whole right column, always (playlist included)',
     css: 'ytd-watch-flexy #secondary' },
+  { id: 'center-primary', group: 'watch', def: true,
+    label: 'Center the video column when the right column is hidden',
+    hint: 'Title, channel row, description and comments sit under the middle of the page instead of hugging the left edge. Also in theater mode.',
+    style: 'ytd-watch-flexy[flexy] #columns.ytd-watch-flexy{justify-content:center}\nytd-watch-flexy[flexy] #primary.ytd-watch-flexy{margin-left:auto;margin-right:auto}' },
   { id: 'endscreen', group: 'watch', def: true,
     label: 'End screen wall and cards',
     hint: 'Recommendation grid over the player after the video and the "watch next" cards.',

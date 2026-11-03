@@ -93,7 +93,7 @@
       <p class="muted">Allow-list mode: on these pages a card is shown only when it has a positive score, i.e. some reason you would want it (a channel you finish, your interests, a new channel on your topics). Everything without a reason is hidden; the chip in the corner reveals it. The mode stays off until there is at least one source of positive signals: an interest below, a channel with a positive boost, or two channels you finish.</p>
       <div id="r-only"></div>
       <label class="toggle"><span class="switch"><input type="checkbox" id="r-chip"><i></i></span><span class="text"><b>Show "N hidden · show" chip in the corner</b></span></label>
-      <label class="toggle"><span class="switch"><input type="checkbox" id="r-tagbar"><i></i></span><span class="text"><b>Tag bar under the player</b><small>Pick any tags after watching. Glows "How was it?" at 80 % or at the end. Positive tags count as a finished video, negative as abandoned. Only tags with "words" also teach the title-word profile; the rest judge the channel only.</small></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="r-tagbar"><i></i></span><span class="text"><b>Tag bar under the player</b><small>Pick any tags after watching. Glows "How was it?" at 80 % or at the end. The bar groups tags by sign: good · neutral · wrong. Positive tags count as a finished video, negative as abandoned, zero is only recorded. Only tags with "words" also teach the title-word profile (topic tags); the rest judge the channel only (craft tags).</small></span></label>
       <div id="r-tags"></div>
       <div class="add-row">
         <input id="r-tag-label" placeholder="New tag">
@@ -101,7 +101,7 @@
         <label class="inline-check"><input type="checkbox" id="r-tag-words"> words</label>
         <button id="r-tag-add">Add</button>
       </div>
-      <label class="toggle"><span class="switch"><input type="checkbox" id="r-feedback"><i></i></span><span class="text"><b>Vote bar under thumbnails</b><small>want / meh / bait / channel. A vote is stored per video, teaches the profile like a finished or abandoned watch, and lands in the dataset as a label. Click again to undo.</small></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="r-feedback"><i></i></span><span class="text"><b>Vote bar under thumbnails</b><small>This video: want / skip / bait. This channel: more (+20 boost) / block (−1000). A vote is stored per video, teaches the profile like a finished or abandoned watch, and lands in the dataset as a label. Click again to undo, the channel boost is reverted too.</small></span></label>
       <div class="lists">
         <label><b>Interests</b><small>Words or phrases, one per line. Matches in titles give <code>interestHits</code>.</small><textarea id="r-interests" rows="5" placeholder="home server&#10;rust&#10;roman history"></textarea></label>
         <label><b>Avoid</b><small>Topics you never want. <code>avoidHits</code>, −100 by default.</small><textarea id="r-avoid" rows="5" placeholder="reaction&#10;politics"></textarea></label>

@@ -35,7 +35,7 @@ const MYTUBE_RECS_KEYS = [
   { k: 'avoidHits', t: 'number', l: 'Matches with my avoid list' },
   { k: 'baitHits', t: 'number', l: 'Matches with the bait words list' },
   { k: 'viewsPerDay', t: 'number', l: 'Views per day since upload' },
-  { k: 'vote', t: 'enum', l: 'My vote on this video (card bar)', values: ['none', 'want', 'meh', 'bait', 'channel'] },
+  { k: 'vote', t: 'enum', l: 'My vote on this video (card bar)', values: ['none', 'want', 'love', 'meh', 'bait', 'channel'] },
   { k: 'tagScore', t: 'number', l: 'Sum of my tag weights on this video (watch page)' },
   { k: 'channelTagAvg', t: 'number', l: 'Average tag score of the channel, −3…3' },
   { k: 'channelTagged', t: 'number', l: 'How many videos of the channel I tagged' },
@@ -64,14 +64,17 @@ const MYTUBE_RECS = (() => {
 .mytube-score{position:absolute;top:6px;left:6px;z-index:10;background:rgba(30,30,30,.85);color:#fff;font:600 11px/1 system-ui,Segoe UI,sans-serif;padding:4px 6px;border-radius:4px;cursor:help;white-space:pre}
 .mytube-score.neg{background:rgba(170,40,40,.9)}
 .mytube-score.pos{background:rgba(40,130,70,.9)}
-.mytube-bar{display:flex;gap:4px;margin:4px 0 2px;font:11px/1 system-ui,Segoe UI,sans-serif}
-.mytube-bar button{flex:1;background:rgba(255,255,255,.06);color:#aaa;border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:4px 0;cursor:pointer;font:inherit;white-space:nowrap}
+.mytube-bar{display:flex;gap:4px;margin:4px 0 2px;font:11px/1 system-ui,Segoe UI,sans-serif;container-type:inline-size}
+.mytube-bar button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:0;background:rgba(255,255,255,.06);color:#aaa;border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:4px 2px;cursor:pointer;font:inherit;white-space:nowrap}
 .mytube-bar button:hover{background:rgba(255,255,255,.14);color:#fff}
 .mytube-bar button.on{color:#fff;border-color:transparent}
 .mytube-bar button.on[data-vote="want"]{background:#2d8a4e}
+.mytube-bar button.on[data-vote="love"]{background:#1f6f8a}
 .mytube-bar button.on[data-vote="meh"]{background:#6b5a3a}
 .mytube-bar button.on[data-vote="bait"]{background:#a53030}
 .mytube-bar button.on[data-vote="channel"]{background:#5a1f1f}
+.mytube-bar .sep{width:1px;background:rgba(255,255,255,.15);margin:2px 1px}
+@container (max-width:300px){.mytube-bar .t{display:none}.mytube-bar button{padding:4px 0}}
 html[dark] .mytube-bar button,.mytube-bar button{color:#aaa}
 html:not([dark]) .mytube-bar button{background:rgba(0,0,0,.05);color:#555;border-color:rgba(0,0,0,.12)}
 html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
@@ -84,6 +87,13 @@ html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
 #mytube-tags button.on[data-sign="pos"]{background:#2d8a4e}
 #mytube-tags button.on[data-sign="neg"]{background:#a53030}
 #mytube-tags button.on[data-sign="zero"]{background:#555}
+#mytube-tags button::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:1px;background:#666}
+#mytube-tags button[data-sign="pos"]::before{background:#2d8a4e}
+#mytube-tags button[data-sign="neg"]::before{background:#a53030}
+#mytube-tags button.on::before{background:rgba(255,255,255,.7)}
+#mytube-tags .sep{width:1px;height:18px;background:rgba(255,255,255,.18);margin:0 4px}
+#mytube-tags .grp{font-size:11px;color:#777;margin-right:2px}
+html:not([dark]) #mytube-tags .sep{background:rgba(0,0,0,.18)}
 #mytube-tags.ask{border-color:#f0b53c;box-shadow:0 0 0 3px rgba(240,181,60,.18);color:#f0b53c}
 html:not([dark]) #mytube-tags{border-color:rgba(0,0,0,.12);color:#555}
 html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;border-color:rgba(0,0,0,.12)}
@@ -252,7 +262,7 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
       const w = Math.pow(0.5, ageDays / HALF_LIFE_DAYS);
       let comp = h.duration > 0 ? Math.min(1, h.watched / h.duration) : (h.watched >= 600 ? 1 : 0.5);
       // Explicit votes from the card bar override watch behaviour: want = finished, meh/bait = bailed.
-      if (h.vote) { votes[h.id] = h.vote; comp = h.vote === 'want' ? 1 : 0; }
+      if (h.vote) { votes[h.id] = h.vote; comp = h.vote === 'want' || h.vote === 'love' ? 1 : 0; }
       // A post-watch verdict from the watch page outranks both behaviour and the card vote.
       // Tags from the watch page outrank behaviour and the card vote. Old verdicts map onto tags.
       const tg = tagsOf(h);
@@ -284,7 +294,7 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
         for (const t of tokens(h.title)) { regretRaw[t] = (regretRaw[t] || 0) + vw; example(t); }
       } else if (comp >= 0.5) {
         // explicit judgements weigh more than plain behaviour
-        const tw = (wordsPos ? 1 + Math.min(tagScore, 3) : h.vote === 'want' ? 2 : 1) * w;
+        const tw = (wordsPos ? 1 + Math.min(tagScore, 3) : h.vote === 'want' || h.vote === 'love' ? 2 : 1) * w;
         for (const t of tokens(h.title)) { terms[t] = (terms[t] || 0) + tw; example(t); }
       } else if (comp < 0.15 && h.watched < 90 && h.duration >= 180) {
         // opened and abandoned within 90 s: a "regret" signal for these title words
@@ -523,7 +533,9 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
   }
 
   // Vote on a video from the card bar. Stored on the history entry (one per video) so the
-  // profile learns from it like from a finished / abandoned watch; "channel" also blocks the channel.
+  // profile learns from it like from a finished / abandoned watch. "love" also boosts the channel,
+  // "channel" blocks it; switching or undoing a vote reverts its boost.
+  const VOTE_BOOST = { love: 20, channel: -1000 };
   function vote(c, kind, page) {
     if (!c || !c.id) return;
     let e = history.find((h) => h.id === c.id);
@@ -533,6 +545,7 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
       if (history.length > HISTORY_MAX) history.splice(0, history.length - HISTORY_MAX);
     }
     const same = e.vote === kind;
+    const prev = e.vote;
     e.vote = same ? undefined : kind;
     if (!e.vote) delete e.vote;
     e.at = Date.now();
@@ -541,7 +554,8 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
     if (!e.key && c.channelKey) e.key = c.channelKey;
     if (c.duration && !e.duration) e.duration = c.duration;
     log('vote', { videoId: c.id, vote: same ? 'none' : kind, title: c.title, channelKey: c.channelKey, channelName: c.channelName, page });
-    if (kind === 'channel' && !same) feedback(c.channelKey, c.channelName, -1000, c.id);
+    const delta = (e.vote ? VOTE_BOOST[e.vote] || 0 : 0) - (prev ? VOTE_BOOST[prev] || 0 : 0);
+    if (delta) feedback(c.channelKey, c.channelName, delta, c.id);
     saveHistory();
     rebuildProfile();
     schedule(0);
@@ -561,11 +575,14 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
     return el;
   }
 
+  // [kind, icon, label, tooltip]; null = separator between "this video" and "this channel".
   const BAR = [
-    ['want', '👍 want', 'More like this. Counts as a finished video for the profile.'],
-    ['meh', '😐 meh', 'Not for me. Counts as an abandoned video.'],
-    ['bait', '🪤 bait', 'Clickbait / trash. Strong negative for these title words.'],
-    ['channel', '⛔ channel', 'Never show this channel (−1000).'],
+    ['want', '👍', 'want', 'Want this. Counts as a finished video: these title words go up.'],
+    ['meh', '👎', 'skip', 'Not for me. Counts as an abandoned video: these title words go down.'],
+    ['bait', '🪤', 'bait', 'Clickbait / trash. Strong negative for these title words.'],
+    null,
+    ['love', '❤', 'more', 'More from this channel: +20 to its boost, video counts as finished.'],
+    ['channel', '⛔', 'block', 'Never show this channel again (−1000). Click again to undo.'],
   ];
 
   function ensureBar(card, c, page) {
@@ -576,11 +593,15 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
       if (!thumb || !thumb.parentElement) return;
       bar = document.createElement('div');
       bar.className = 'mytube-bar';
-      for (const [kind, txt, title] of BAR) {
+      for (const item of BAR) {
+        if (!item) { const sep = document.createElement('span'); sep.className = 'sep'; bar.appendChild(sep); continue; }
+        const [kind, icon, txt, title] = item;
         const b = document.createElement('button');
         b.type = 'button';
         b.dataset.vote = kind;
-        b.textContent = txt;
+        const i = document.createElement('span'); i.className = 'i'; i.textContent = icon;
+        const t = document.createElement('span'); t.className = 't'; t.textContent = txt;
+        b.append(i, t);
         b.title = title;
         b.addEventListener('click', (e) => {
           e.preventDefault();
@@ -687,15 +708,26 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
       const label = document.createElement('span');
       label.className = 'lbl';
       bar.appendChild(label);
-      for (const t of S.tags) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.dataset.tag = t.id;
-        b.dataset.sign = t.weight > 0 ? 'pos' : t.weight < 0 ? 'neg' : 'zero';
-        b.textContent = t.label;
-        b.title = `${t.weight > 0 ? '+' : ''}${t.weight}${t.words ? ', affects title words' : ''}`;
-        b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleTag(t.id); });
-        bar.appendChild(b);
+      // Grouped by sign, user order kept inside a group: good · neutral · wrong.
+      const signOf = (t) => (t.weight > 0 ? 'pos' : t.weight < 0 ? 'neg' : 'zero');
+      const groups = [['pos', 'good'], ['zero', ''], ['neg', 'wrong']];
+      let first = true;
+      for (const [sign, name] of groups) {
+        const tags = S.tags.filter((t) => signOf(t) === sign);
+        if (!tags.length) continue;
+        if (!first) { const sep = document.createElement('span'); sep.className = 'sep'; bar.appendChild(sep); }
+        first = false;
+        if (name) { const g = document.createElement('span'); g.className = 'grp'; g.textContent = name; bar.appendChild(g); }
+        for (const t of tags) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.tag = t.id;
+          b.dataset.sign = sign;
+          b.textContent = t.label;
+          b.title = `${t.weight > 0 ? '+' : ''}${t.weight}${t.words ? ', also teaches title words' : ', channel only'}`;
+          b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleTag(t.id); });
+          bar.appendChild(b);
+        }
       }
       if (meta) meta.insertAdjacentElement('beforebegin', bar); else host.prepend(bar);
     }

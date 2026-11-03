@@ -1,7 +1,7 @@
 // Shared settings helpers: defaults, merge, load, save.
 // Used by content.js, options, popup and background (via importScripts).
 
-const MYTUBE_SETTINGS_VERSION = 9;
+const MYTUBE_SETTINGS_VERSION = 10;
 const MYTUBE_OPS = ['<', '<=', '>', '>=', '=', '!='];
 
 function mytubeId() {
@@ -94,6 +94,8 @@ function mytubeDefaults() {
           when: [{ key: 'channelTagged', op: '>=', value: 2 }, { key: 'channelTagAvg', op: '<=', value: -1 }] },
         { enabled: true, name: 'Voted: want', score: 100,
           when: [{ key: 'vote', op: '=', value: 'want' }] },
+        { enabled: true, name: 'Voted: more from channel', score: 100,
+          when: [{ key: 'vote', op: '=', value: 'love' }] },
         { enabled: true, name: 'Voted: meh', score: -100,
           when: [{ key: 'vote', op: '=', value: 'meh' }] },
         { enabled: true, name: 'Voted: bait', score: -100,
@@ -144,17 +146,33 @@ function mytubeDefaults() {
 const MYTUBE_RECS_OPS_ALL = MYTUBE_OPS.concat(['contains', '!contains', '~']);
 
 // Tags for the watch page bar: weight −3…3, words = also teaches the title-word profile.
+// The bar groups them by sign: what was good, neutral, what was wrong.
+// words = true for tags about the topic (teach title words); false for tags about the channel's craft.
 const MYTUBE_DEFAULT_TAGS = [
-  { id: 'quality', label: 'quality', weight: 2, words: false },
-  { id: 'useful', label: 'useful', weight: 2, words: true },
+  // good
+  { id: 'rewatch', label: 'would rewatch', weight: 3, words: true },
+  { id: 'useful', label: 'learned something', weight: 2, words: true },
   { id: 'interesting', label: 'interesting', weight: 2, words: true },
+  { id: 'quality', label: 'well made', weight: 2, words: false },
   { id: 'fun', label: 'fun', weight: 1, words: true },
   { id: 'calm', label: 'calm', weight: 1, words: false },
+  // neutral: recorded, no effect on the score
+  { id: 'background', label: 'background', weight: 0, words: false },
+  // wrong
   { id: 'boring', label: 'boring', weight: -1, words: false },
-  { id: 'empty', label: 'empty', weight: -2, words: false },
-  { id: 'toolong', label: 'too long', weight: -1, words: false },
+  { id: 'toolong', label: 'too long / padded', weight: -1, words: false },
+  { id: 'outdated', label: 'outdated', weight: -1, words: false },
+  { id: 'empty', label: 'nothing new', weight: -2, words: false },
+  { id: 'ads', label: 'too many ads', weight: -2, words: false },
+  { id: 'slop', label: 'low effort / AI', weight: -2, words: false },
+  { id: 'offtopic', label: 'not my topic', weight: -2, words: true },
   { id: 'bait', label: 'bait', weight: -3, words: true },
   { id: 'rage', label: 'rage / drama', weight: -3, words: true },
+];
+
+// Default tag sets from earlier versions, by id. An untouched set is replaced on migration.
+const MYTUBE_LEGACY_TAGS = [
+  ['quality', 'useful', 'interesting', 'fun', 'calm', 'boring', 'empty', 'toolong', 'bait', 'rage'],
 ];
 
 // Default rule sets from earlier versions, by name. Untouched sets are replaced on migration.
@@ -184,6 +202,12 @@ const MYTUBE_LEGACY_RECS = [
     'Clickbait: ALL CAPS title', 'Clickbait: too many "!"', 'Example: unfinished goes up', 'Example: shorter than 2 min',
     'Example: longer than 3 h', 'Example: on Home, older than a year', 'Example: under 1000 views', 'Example: word in title'],
   ['Verdict: great', 'Verdict: worth it', 'Verdict: waste', 'Verdict: bait', 'Voted: want', 'Voted: meh', 'Voted: bait',
+    'Already watched (≥ 90 %)', 'Favourite channel (from history)', 'Channel I rarely finish',
+    'Looks like what I watch (title keywords)', 'Matches my interests', 'New channel on my interests', 'New channel on my topics',
+    'On my avoid list', 'Bait words in title', 'Looks like videos I bail on', 'Viral from a channel I never watched',
+    'Clickbait: ALL CAPS title', 'Clickbait: too many "!"', 'Example: unfinished goes up', 'Example: shorter than 2 min',
+    'Example: longer than 3 h', 'Example: on Home, older than a year', 'Example: under 1000 views', 'Example: word in title'],
+  ['Tagged positive', 'Tagged negative', 'Channel I tag well', 'Channel I tag badly', 'Voted: want', 'Voted: meh', 'Voted: bait',
     'Already watched (≥ 90 %)', 'Favourite channel (from history)', 'Channel I rarely finish',
     'Looks like what I watch (title keywords)', 'Matches my interests', 'New channel on my interests', 'New channel on my topics',
     'On my avoid list', 'Bait words in title', 'Looks like videos I bail on', 'Viral from a channel I never watched',
@@ -287,7 +311,10 @@ function mytubeMerge(stored) {
     }
     for (const k of ['hiddenChip', 'feedback', 'tagBar']) if (typeof r[k] === 'boolean') o[k] = r[k];
     if (typeof r.verdictBar === 'boolean') o.tagBar = r.verdictBar;
-    if (Array.isArray(r.tags)) {
+    // Migration from version < 10: a never-edited tag set is replaced with the current defaults.
+    const legacyTags = Number(stored.version) < 10 && Array.isArray(r.tags)
+      && MYTUBE_LEGACY_TAGS.some((ids) => r.tags.length === ids.length && r.tags.every((t, i) => t && t.id === ids[i]));
+    if (Array.isArray(r.tags) && !legacyTags) {
       const tags = r.tags
         .filter((t) => t && typeof t === 'object' && typeof t.id === 'string' && /^[a-z0-9_-]{1,32}$/.test(t.id))
         .map((t) => ({ id: t.id, label: typeof t.label === 'string' && t.label.trim() ? t.label.trim().slice(0, 32) : t.id,
@@ -306,7 +333,7 @@ function mytubeMerge(stored) {
         o.channels[key] = { name: typeof v.name === 'string' && v.name ? v.name : key, boost };
       }
     }
-    if (Array.isArray(r.rules) && !(Number(stored.version) < 9 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
+    if (Array.isArray(r.rules) && !(Number(stored.version) < 10 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
       o.rules = r.rules
         .filter((x) => x && typeof x === 'object')
         .map((x) => ({

@@ -29,9 +29,10 @@
   function buildCss(s) {
     const parts = [];
     for (const item of MYTUBE_REGISTRY) {
-      if (!item.css || !s.toggles[item.id]) continue;
+      if (!s.toggles[item.id]) continue;
       if (item.requires && !item.requires.every((id) => s.toggles[id])) continue;
-      parts.push(`${item.css}{display:none!important}`);
+      if (item.css) parts.push(`${item.css}{display:none!important}`);
+      if (item.style) parts.push(item.style);
     }
     for (const c of s.custom) {
       if (!c.enabled || !validSelector(c.selector)) continue;

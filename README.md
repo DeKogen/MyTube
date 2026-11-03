@@ -49,7 +49,7 @@ In `src/registry.js`:
   css: '#comments #published-time-text' },
 ```
 
-`def: true` = on by default. For behaviour beyond CSS add `action: 'name'` and handle it in `runActions()` in `content.js`. Give the toggle a preview by adding an element with `data-t="<id>"` to the matching scene in `options/preview.js`.
+`def: true` = on by default. For behaviour beyond CSS add `action: 'name'` and handle it in `runActions()` in `content.js`. For a layout change instead of hiding put raw CSS in `style` (see "Center the video column"). Give the toggle a preview by adding an element with `data-t="<id>"` to the matching scene in `options/preview.js`.
 
 ## Hide anything without code
 
@@ -87,8 +87,8 @@ Signals added for this:
 - **Bait words** list (editable, ru/en) → `baitHits`.
 - **Regret learning**: a video opened and abandoned within 90 s marks its title words as "regret" terms → `regretHits`.
 - `viewsPerDay` for "viral from a channel I never watched".
-- Tag bar under the player after watching: multi-select tags (quality, useful, interesting, fun, calm, boring, empty, too long, bait, rage…), each with a weight −3…3 and a "words" flag. Positive sum counts as finished, negative as abandoned; only "words" tags teach the title-word profile. Keys: `tagScore`, `channelTagAvg`, `channelTagged`. The list is editable in options. It glows "How was it?" at 80 % or at the end.
-- Vote bar under every thumbnail: want / meh / bait / channel. Stored per video (`vote` key, ±100 by default), teaches the profile like a finished or abandoned watch, logged to the dataset as a label.
+- Tag bar under the player after watching, grouped by sign. Good: would rewatch, learned something, interesting, well made, fun, calm. Neutral: background. Wrong: boring, too long / padded, outdated, nothing new, too many ads, low effort / AI, not my topic, bait, rage / drama. Each tag has a weight −3…3 and a "words" flag: topic tags (words on) teach the title-word profile, craft tags (words off) judge the channel only. Positive sum counts as finished, negative as abandoned, zero is only recorded. Keys: `tagScore`, `channelTagAvg`, `channelTagged`. The list is editable in options. It glows "How was it?" at 80 % or at the end.
+- Vote bar under every thumbnail. This video: want / skip / bait, stored per video (`vote` key, ±100 by default) and teaching the profile like a finished or abandoned watch. This channel: more (+20 boost) / block (−1000); undoing or switching a vote reverts the boost. On narrow cards only the icons are shown. Everything is logged to the dataset as a label.
 
 History is not part of the settings export; it has its own download and clear buttons.
 

@@ -151,7 +151,7 @@ const MYTUBE_PREVIEW = (() => {
     return h('div', 'yt', null, [
       head(),
       h('div', 'yt-body', null, [t('guide-mini', 'div', 'yt-mini', null, ['⌂', '▶', '▤'].map((c) => h('div', 'yt-mi', c))), h('div', 'yt-watch', null, [primary, secondary])]),
-      h('div', 'yt-notes', null, [t('secondary-auto', 'span', 'yt-note', 'empty right column collapses')]),
+      h('div', 'yt-notes', null, [t('secondary-auto', 'span', 'yt-note', 'empty right column collapses'), t('center-primary', 'span', 'yt-note', 'video column centered')]),
     ]);
   }
 
@@ -296,7 +296,7 @@ const MYTUBE_PREVIEW = (() => {
       el.prepend(badge);
       if (r.feedback) {
         const thumb = el.querySelector('.yt-thumb');
-        thumb.insertAdjacentElement('afterend', h('div', 'yt-votebar', null, [['👍 want', 'want'], ['😐 meh', 'meh'], ['🪤 bait', 'bait'], ['⛔ channel', 'channel']].map(([txt, v]) => h('span', 'yt-vote' + (c.vote === v ? ' on ' + v : ''), txt))));
+        thumb.insertAdjacentElement('afterend', h('div', 'yt-votebar', null, [['👍 want', 'want'], ['👎 skip', 'meh'], ['🪤 bait', 'bait'], ['❤ more', 'love'], ['⛔ block', 'channel']].map(([txt, v]) => h('span', 'yt-vote' + (c.vote === v ? ' on ' + v : ''), txt))));
       }
       if (state === 'hide') el.append(h('span', 'yt-hidden', 'hidden'));
       grid.appendChild(el);
@@ -356,14 +356,16 @@ const MYTUBE_PREVIEW = (() => {
       if (!item) continue;
       let on = !!tg[id] && S.enabled;
       if (on && item.requires && !item.requires.every((r) => tg[r])) on = false;
-      if (item.action) {
-        // behavioural toggles are shown as notes, highlighted when on
+      if (item.action || item.style) {
+        // behavioural and layout toggles are shown as notes, highlighted when on
         el.classList.toggle('note-on', on);
         el.classList.remove('hidden');
         continue;
       }
       el.classList.toggle('hidden', on);
     }
+    const watch = root.querySelector('.yt-watch');
+    if (watch) watch.classList.toggle('centered', !!tg['center-primary'] && S.enabled);
     if (peeked) { const id = peeked; peeked = null; peek(id); }
   }
 

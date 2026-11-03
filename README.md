@@ -49,7 +49,7 @@ In `src/registry.js`:
   css: '#comments #published-time-text' },
 ```
 
-`def: true` = on by default. For behaviour beyond CSS add `action: 'name'` and handle it in `runActions()` in `content.js`. For a layout change instead of hiding put raw CSS in `style` (see "Center the video column"). Give the toggle a preview by adding an element with `data-t="<id>"` to the matching scene in `options/preview.js`.
+`def: true` = on by default. For behaviour beyond CSS add `action: 'name'` and handle it in `runActions()` in `content.js`. For a layout change instead of hiding put raw CSS in `style` (see "Center title, channel and comments"). Give the toggle a preview by adding an element with `data-t="<id>"` to the matching scene in `options/preview.js`.
 
 ## Hide anything without code
 

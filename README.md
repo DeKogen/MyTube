@@ -34,6 +34,7 @@ Optional: `-AutoPull` also registers a scheduled task that pulls at logon, on se
 | `src/player.js` | Page context: quality rules, player API, watch tracking, SponsorBlock. |
 | `src/datalog.js` | Event log for a future model (batches events to the background). |
 | `src/background.js` | Hotkey, speed probe, SponsorBlock requests, dataset store (IndexedDB). |
+| `src/sync.js` | Gist sync: merge rules, GitHub calls, alarms (background only). |
 | `options/` | Options page: toggles, custom elements, quality rules, recommendations, SponsorBlock, export/import. `preview.js` renders the TV preview: schematic YouTube pages that react to toggles, a quality rule simulator, scored sample cards, a SponsorBlock bar. |
 | `popup/` | Toolbar popup: on/off, pick element, current quality, channel boost. |
 | `icons/make-icons.py` | Icon generator (retro TV). `python icons/make-icons.py`, needs Pillow. |
@@ -88,9 +89,13 @@ Signals added for this:
 - **Regret learning**: a video opened and abandoned within 90 s marks its title words as "regret" terms → `regretHits`.
 - `viewsPerDay` for "viral from a channel I never watched".
 - Tag bar under the player after watching, grouped by sign. Good: would rewatch, learned something, interesting, well made, fun, calm. Neutral: background. Wrong: boring, too long / padded, outdated, nothing new, too many ads, low effort / AI, not my topic, bait, rage / drama. Each tag has a weight −3…3 and a "words" flag: topic tags (words on) teach the title-word profile, craft tags (words off) judge the channel only. Positive sum counts as finished, negative as abandoned, zero is only recorded. Keys: `tagScore`, `channelTagAvg`, `channelTagged`. The list is editable in options. It glows "How was it?" at 80 % or at the end.
-- Vote bar under every thumbnail. This video: want / skip / bait, stored per video (`vote` key, ±100 by default) and teaching the profile like a finished or abandoned watch. This channel: more (+20 boost) / block (−1000); undoing or switching a vote reverts the boost. On narrow cards only the icons are shown. Everything is logged to the dataset as a label.
+- Vote bar under every thumbnail. This video: want / skip, stored per video (`vote` key, ±100 by default) and teaching the profile like a finished or abandoned watch. After a vote a "why?" row appears with reasons from an editable list (my topic, curious, trusted channel · not my topic, seen it, not now, too long, too short, outdated, same again, low effort / AI, bait, rage / drama). A reason has a weight (sums into `voteScore`, ids in `voteWhy`) and a "words" flag: topic reasons teach the title-word profile, the others only count for the channel. This channel: more (+20 boost) / block (−1000); undoing or switching a vote reverts the boost. On narrow cards only the icons are shown. Everything is logged to the dataset as a label.
 
 History is not part of the settings export; it has its own download and clear buttons.
+
+## Sync between computers
+
+Options → Sync. Paste a GitHub token with the gist permission and press Connect: the first machine creates a secret gist `mytube-sync.json`, every other machine with the same token finds it. The background merges every N minutes, half a minute after each change and at browser start. History is merged per video (newer entry wins, votes and tags are never dropped by an entry without them, watched seconds are the max), channel boosts are a union, settings come from the machine that saved last when "also sync settings" is on. The token stays in the browser and is not exported. The dataset is not synced.
 
 Debug in the YouTube tab console (MyTube extension context): `MYTUBE_RECS._.extract(document.querySelector('ytd-rich-item-renderer'))`.
 

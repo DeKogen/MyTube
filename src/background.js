@@ -1,16 +1,23 @@
 // Service worker: settings init, element-picker hotkey, speed probe, SponsorBlock requests.
 
-importScripts('registry.js', 'settings.js');
+importScripts('registry.js', 'settings.js', 'sync.js');
 
 chrome.runtime.onInstalled.addListener(async () => {
   const s = await mytubeLoad();
   await mytubeSave(s);
+  scheduleSync(s);
+});
+chrome.runtime.onStartup.addListener(async () => {
+  const s = await mytubeLoad();
+  scheduleSync(s);
+  syncNow('startup');
 });
 
 // Self-update for the unpacked install: every 15 minutes re-read manifest.json from disk
 // and reload the extension when the version differs (files are pulled by tools/pull.vbs).
 chrome.alarms.create('update-check', { periodInMinutes: 15 });
 chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === 'sync' || alarm.name === 'sync-soon') { syncNow(alarm.name === 'sync' ? 'timer' : 'change'); return; }
   if (alarm.name !== 'update-check') return;
   try {
     const res = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' });
@@ -53,6 +60,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.type === 'dataset-stats') { datasetStats().then(reply, () => reply({ error: true })); return true; }
   if (msg.type === 'dataset-export') { datasetExport().then(reply, () => reply({ error: true })); return true; }
   if (msg.type === 'dataset-clear') { datasetClear().then(() => reply({ ok: true }), () => reply({ error: true })); return true; }
+  if (msg.type === 'sync-now') { syncNow('manual').then(reply, (e) => reply({ ok: false, error: String(e) })); return true; }
+  if (msg.type === 'sync-connect') { syncConnect(msg.token).then(reply, (e) => reply({ ok: false, error: e && e.message ? e.message : String(e) })); return true; }
+  if (msg.type === 'sync-disconnect') { syncDisconnect().then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e) })); return true; }
   return false;
 });
 

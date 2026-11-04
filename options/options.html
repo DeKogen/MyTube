@@ -16,6 +16,7 @@
     <a href="#sb" data-ch="12">SponsorBlock</a>
     <a href="#dataset" data-ch="13">Dataset</a>
     <a href="#io" data-ch="14">Export / import</a>
+    <a href="#sync" data-ch="15">Sync</a>
     <div class="saved" id="saved"></div>
   </nav>
 
@@ -101,7 +102,15 @@
         <label class="inline-check"><input type="checkbox" id="r-tag-words"> words</label>
         <button id="r-tag-add">Add</button>
       </div>
-      <label class="toggle"><span class="switch"><input type="checkbox" id="r-feedback"><i></i></span><span class="text"><b>Vote bar under thumbnails</b><small>This video: want / skip / bait. This channel: more (+20 boost) / block (−1000). A vote is stored per video, teaches the profile like a finished or abandoned watch, and lands in the dataset as a label. Click again to undo, the channel boost is reverted too.</small></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="r-feedback"><i></i></span><span class="text"><b>Vote bar under thumbnails</b><small>This video: want / skip, then a "why?" row with the reasons below. This channel: more (+20 boost) / block (−1000). A vote is stored per video, teaches the profile like a finished or abandoned watch, and lands in the dataset as a label. Click again to undo, the channel boost is reverted too.</small></span></label>
+      <p class="muted small">Reasons: positive ones show after "want", zero and negative after "skip". Weight adds to <code>voteScore</code>; "words" means the reason is about the topic and teaches the title-word profile (not my topic, bait, rage), without it the reason is about the video itself and only counts for the channel.</p>
+      <div id="r-cardtags"></div>
+      <div class="add-row">
+        <input id="r-cardtag-label" placeholder="New reason">
+        <select id="r-cardtag-weight"><option>3</option><option>2</option><option>1</option><option>0</option><option selected>-1</option><option>-2</option><option>-3</option></select>
+        <label class="inline-check"><input type="checkbox" id="r-cardtag-words"> words</label>
+        <button id="r-cardtag-add">Add</button>
+      </div>
       <div class="lists">
         <label><b>Interests</b><small>Words or phrases, one per line. Matches in titles give <code>interestHits</code>.</small><textarea id="r-interests" rows="5" placeholder="home server&#10;rust&#10;roman history"></textarea></label>
         <label><b>Avoid</b><small>Topics you never want. <code>avoidHits</code>, −100 by default.</small><textarea id="r-avoid" rows="5" placeholder="reaction&#10;politics"></textarea></label>
@@ -171,6 +180,24 @@
       </div>
       <p class="muted">Import is overlaid on defaults: unknown fields are dropped, new toggles get their defaults. Watch history is not part of the file; it has its own button in Recommendations.</p>
       <div class="error" id="io-msg"></div>
+    </section>
+
+    <section id="sync" class="card" data-scene="home">
+      <h2>Sync between computers</h2>
+      <p class="muted">Watch history with votes, reasons and tags, channel boosts and (optionally) the settings are merged through a secret GitHub gist in your account. Every machine with the same token finds the same gist. Merge: per video the newer entry wins but never drops a vote or tags; channels are a union; settings are taken from the machine that saved last. The dataset is not synced, export it per machine.</p>
+      <p class="muted small">Token: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained token with <b>Gists: Read and write</b> (or a classic token with the <code>gist</code> scope). The token is kept in this browser only and is not part of the settings export. A secret gist is not listed publicly but anyone with its link can read it; it holds video titles and your votes.</p>
+      <div class="add-row">
+        <input id="sync-token" type="password" placeholder="GitHub token" autocomplete="off">
+        <button id="sync-connect">Connect</button>
+      </div>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="sync-settings"><i></i></span><span class="text"><b>Also sync settings</b><small>Toggles, rules, tags, lists. Off: only history, votes, tags and channel boosts travel.</small></span></label>
+      <div class="inline"><label>Sync every</label><input id="sync-interval" type="number" min="1" style="width:80px"><label>minutes, plus half a minute after every change and at browser start</label></div>
+      <div class="btns">
+        <button id="sync-now">Sync now</button>
+        <button id="sync-disconnect" class="danger">Disconnect</button>
+        <span class="muted" id="sync-state"></span>
+      </div>
+      <div class="error" id="sync-msg"></div>
     </section>
   </main>
 

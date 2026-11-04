@@ -27,7 +27,7 @@ Common fields: `ts` (ms epoch), `type`. Then by type:
 | `watch_end` | `videoId`, `watched` (total s), `duration`, `completion` (%), `maxPos`, `seeksFwd`, `seeksBack`, `ended`, `rate`, `wallSec` | video changed or player gone |
 | `reaction` | `videoId`, `action` (like, unlike, dislike, undislike) | like / dislike button |
 | `subscribe` | `videoId`, `channelKey`, `channelName`, `action` | subscribe button |
-| `vote` | `videoId`, `vote` (want, meh, bait, love, channel, none = undone), `title`, `channelKey`, `channelName`, `page` | vote bar under a thumbnail |
+| `vote` | `videoId`, `vote` (want, meh, love, channel, none = undone), `why[]` (reason ids from the card tags list; `bait` was a separate vote before v0.13), `title`, `channelKey`, `channelName`, `page` | vote bar under a thumbnail; logged again on every reason toggle |
 | `tags` | `videoId`, `tags[]` (ids from the user's tag list), `tagScore` (sum of weights), `title`, `channelKey`, `channelName`, `watched`, `duration` | tag bar under the player, after watching; the full current tag set per video |
 | `feedback` | `channelKey`, `channelName`, `delta`, `videoId`, `source` | channel boost change (popup, "more" / "block" votes and their undo) |
 | `reveal` | `page`, `hidden`, `on` | "N hidden · show" chip |

@@ -35,7 +35,9 @@ const MYTUBE_RECS_KEYS = [
   { k: 'avoidHits', t: 'number', l: 'Matches with my avoid list' },
   { k: 'baitHits', t: 'number', l: 'Matches with the bait words list' },
   { k: 'viewsPerDay', t: 'number', l: 'Views per day since upload' },
-  { k: 'vote', t: 'enum', l: 'My vote on this video (card bar)', values: ['none', 'want', 'love', 'meh', 'bait', 'channel'] },
+  { k: 'vote', t: 'enum', l: 'My vote on this video (card bar)', values: ['none', 'want', 'love', 'meh', 'channel'] },
+  { k: 'voteScore', t: 'number', l: 'Vote plus reason weights on this video (card bar)' },
+  { k: 'voteWhy', t: 'string', l: 'Reason ids picked on the card bar (space separated)' },
   { k: 'tagScore', t: 'number', l: 'Sum of my tag weights on this video (watch page)' },
   { k: 'channelTagAvg', t: 'number', l: 'Average tag score of the channel, −3…3' },
   { k: 'channelTagged', t: 'number', l: 'How many videos of the channel I tagged' },
@@ -75,6 +77,16 @@ const MYTUBE_RECS = (() => {
 .mytube-bar button.on[data-vote="channel"]{background:#5a1f1f}
 .mytube-bar .sep{width:1px;background:rgba(255,255,255,.15);margin:2px 1px}
 @container (max-width:300px){.mytube-bar .t{display:none}.mytube-bar button{padding:4px 0}}
+.mytube-why{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin:0 0 4px;font:11px/1 system-ui,Segoe UI,sans-serif}
+.mytube-why .lbl{color:#777;margin-right:3px}
+.mytube-why button{background:rgba(255,255,255,.05);color:#999;border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:3px 8px;cursor:pointer;font:inherit;white-space:nowrap}
+.mytube-why button:hover{background:rgba(255,255,255,.14);color:#fff}
+.mytube-why button.on{color:#fff;border-color:transparent}
+.mytube-why button.on[data-sign="pos"]{background:#2d8a4e}
+.mytube-why button.on[data-sign="neg"]{background:#a53030}
+.mytube-why button.on[data-sign="zero"]{background:#555}
+html:not([dark]) .mytube-why button{background:rgba(0,0,0,.04);color:#555;border-color:rgba(0,0,0,.1)}
+html:not([dark]) .mytube-why button:hover{background:rgba(0,0,0,.12);color:#000}
 html[dark] .mytube-bar button,.mytube-bar button{color:#aaa}
 html:not([dark]) .mytube-bar button{background:rgba(0,0,0,.05);color:#555;border-color:rgba(0,0,0,.12)}
 html:not([dark]) .mytube-bar button:hover{background:rgba(0,0,0,.12);color:#000}
@@ -245,8 +257,9 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
     return [];
   }
 
-  function buildProfile(hist, tagDefs) {
+  function buildProfile(hist, tagDefs, cardDefs) {
     const defs = tagDefs || (S && S.tags) || (typeof MYTUBE_DEFAULT_TAGS !== 'undefined' ? MYTUBE_DEFAULT_TAGS : []);
+    const cdefs = cardDefs || (S && S.cardTags) || (typeof MYTUBE_DEFAULT_CARD_TAGS !== 'undefined' ? MYTUBE_DEFAULT_CARD_TAGS : []);
     const now = Date.now();
     const channels = {};
     const byName = {};
@@ -254,6 +267,8 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
     const regretRaw = {};
     const examples = {};
     const votes = {};
+    const whys = {};
+    const voteScores = {};
     const tagScores = {};
     const tagsById = {};
     for (const h of hist) {
@@ -261,8 +276,23 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
       const ageDays = Math.max(0, (now - (h.at || now)) / 86400000);
       const w = Math.pow(0.5, ageDays / HALF_LIFE_DAYS);
       let comp = h.duration > 0 ? Math.min(1, h.watched / h.duration) : (h.watched >= 600 ? 1 : 0.5);
-      // Explicit votes from the card bar override watch behaviour: want = finished, meh/bait = bailed.
-      if (h.vote) { votes[h.id] = h.vote; comp = h.vote === 'want' || h.vote === 'love' ? 1 : 0; }
+      // Explicit votes from the card bar override watch behaviour: want = finished, skip = bailed.
+      // The old "bait" vote is a skip with the bait reason. Reasons add their weight to voteScore;
+      // reasons flagged "words" also decide how strongly the title words are learned.
+      let vote = h.vote || '';
+      let why = Array.isArray(h.why) ? h.why : [];
+      if (vote === 'bait') { vote = 'meh'; if (!why.includes('bait')) why = [...why, 'bait']; }
+      let voteScore = vote === 'want' || vote === 'love' ? 2 : vote === 'meh' ? -1 : 0;
+      let whyWordsPos = 0, whyWordsNeg = 0;
+      for (const wid of why) {
+        const d = cdefs.find((x) => x.id === wid);
+        if (!d) continue;
+        const wt = Number(d.weight) || 0;
+        voteScore += wt;
+        if (d.words && wt > 0) whyWordsPos += wt;
+        if (d.words && wt < 0) whyWordsNeg -= wt;
+      }
+      if (vote) { votes[h.id] = vote; whys[h.id] = why; voteScores[h.id] = voteScore; comp = vote === 'want' || vote === 'love' ? 1 : 0; }
       // A post-watch verdict from the watch page outranks both behaviour and the card vote.
       // Tags from the watch page outrank behaviour and the card vote. Old verdicts map onto tags.
       const tg = tagsOf(h);
@@ -276,7 +306,7 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
       }
       if (tg.length) { tagsById[h.id] = tg; tagScores[h.id] = tagScore; if (tagScore > 0) comp = 1; else if (tagScore < 0) comp = 0; }
       const key = h.key || nameKey(h.author);
-      if (key && h.vote !== 'channel') {
+      if (key && vote !== 'channel') {
         const c = channels[key] || (channels[key] = { key, name: h.author || key, n: 0, w: 0, compW: 0, last: 0, tagW: 0, tagWsum: 0, tagN: 0 });
         c.n++;
         c.w += w;
@@ -289,12 +319,13 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
       // Title words learn only from tags flagged "affects words"; other tags touch the channel only.
       if (tg.length && tagScore < 0) {
         if (wordsNeg) { const vw = (1 + Math.min(-tagScore, 3)) * w; for (const t of tokens(h.title)) { regretRaw[t] = (regretRaw[t] || 0) + vw; example(t); } }
-      } else if (!tg.length && (h.vote === 'meh' || h.vote === 'bait')) {
-        const vw = (h.vote === 'bait' ? 1.5 : 1) * w;
+      } else if (!tg.length && vote === 'meh') {
+        // a plain skip teaches the title words a little; "not my topic" / "bait" / "rage" teach them hard
+        const vw = (1 + Math.min(whyWordsNeg, 2)) * w;
         for (const t of tokens(h.title)) { regretRaw[t] = (regretRaw[t] || 0) + vw; example(t); }
       } else if (comp >= 0.5) {
         // explicit judgements weigh more than plain behaviour
-        const tw = (wordsPos ? 1 + Math.min(tagScore, 3) : h.vote === 'want' || h.vote === 'love' ? 2 : 1) * w;
+        const tw = (wordsPos ? 1 + Math.min(tagScore, 3) : vote === 'want' || vote === 'love' ? 2 + Math.min(whyWordsPos, 1) : 1) * w;
         for (const t of tokens(h.title)) { terms[t] = (terms[t] || 0) + tw; example(t); }
       } else if (comp < 0.15 && h.watched < 90 && h.duration >= 180) {
         // opened and abandoned within 90 s: a "regret" signal for these title words
@@ -313,7 +344,7 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
       const net = w - (terms[t] || 0);
       if (net >= 1) regret[t] = { w: Math.round(net * 10) / 10, word: examples[t] };
     }
-    return { channels, byName, terms: keep, regret, votes, tagScores, tagsById, count: hist.length };
+    return { channels, byName, terms: keep, regret, votes, whys, voteScores, tagScores, tagsById, count: hist.length };
   }
 
   function rebuildProfile() {
@@ -470,6 +501,8 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
       regretHits,
       viewsPerDay: c.views === null || c.ageDays === null ? null : Math.round(c.views / Math.max(c.ageDays, 0.1)),
       vote: (profile.votes && profile.votes[c.id]) || 'none',
+      voteScore: profile.voteScores && c.id in profile.voteScores ? profile.voteScores[c.id] : null,
+      voteWhy: ((profile.whys && profile.whys[c.id]) || []).join(' '),
       tagScore: profile.tagScores && c.id in profile.tagScores ? profile.tagScores[c.id] : null,
       channelTagAvg: prof && prof.tagAvg !== null && prof.tagAvg !== undefined ? prof.tagAvg : null,
       channelTagged: prof ? prof.tagN || 0 : 0,
@@ -512,7 +545,7 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
     if (card.hasAttribute('data-mytube-rec')) card.removeAttribute('data-mytube-rec');
     if (card.hasAttribute('data-mytube-score')) card.removeAttribute('data-mytube-score');
     if (card.style.order) card.style.order = '';
-    for (const b of card.querySelectorAll(':scope > .mytube-score, .mytube-bar')) b.remove();
+    for (const b of card.querySelectorAll(':scope > .mytube-score, .mytube-bar, .mytube-why')) b.remove();
   }
 
   // 👍 / 👎 on the card: ±20 to the channel boost, saved to settings (content.js re-applies).
@@ -548,14 +581,31 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
     const prev = e.vote;
     e.vote = same ? undefined : kind;
     if (!e.vote) delete e.vote;
+    delete e.why;   // reasons belong to the vote they were picked for
     e.at = Date.now();
     if (!e.title && c.title) e.title = c.title;
     if (!e.author && c.channelName) e.author = c.channelName;
     if (!e.key && c.channelKey) e.key = c.channelKey;
     if (c.duration && !e.duration) e.duration = c.duration;
-    log('vote', { videoId: c.id, vote: same ? 'none' : kind, title: c.title, channelKey: c.channelKey, channelName: c.channelName, page });
+    log('vote', { videoId: c.id, vote: same ? 'none' : kind, why: [], title: c.title, channelKey: c.channelKey, channelName: c.channelName, page });
     const delta = (e.vote ? VOTE_BOOST[e.vote] || 0 : 0) - (prev ? VOTE_BOOST[prev] || 0 : 0);
     if (delta) feedback(c.channelKey, c.channelName, delta, c.id);
+    saveHistory();
+    rebuildProfile();
+    schedule(0);
+  }
+
+  // Toggles a reason under the current vote (the "why?" row). Reasons are card tags from settings.
+  function why(c, id, page) {
+    if (!c || !c.id) return;
+    const e = history.find((h) => h.id === c.id);
+    if (!e || !e.vote) return;
+    const cur = new Set(Array.isArray(e.why) ? e.why : []);
+    if (cur.has(id)) cur.delete(id); else cur.add(id);
+    e.why = [...cur];
+    if (!e.why.length) delete e.why;
+    e.at = Date.now();
+    log('vote', { videoId: c.id, vote: e.vote, why: e.why || [], title: c.title, channelKey: c.channelKey, channelName: c.channelName, page });
     saveHistory();
     rebuildProfile();
     schedule(0);
@@ -576,10 +626,10 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
   }
 
   // [kind, icon, label, tooltip]; null = separator between "this video" and "this channel".
+  // After want / skip a second row asks why (card tags from settings).
   const BAR = [
-    ['want', '👍', 'want', 'Want this. Counts as a finished video: these title words go up.'],
-    ['meh', '👎', 'skip', 'Not for me. Counts as an abandoned video: these title words go down.'],
-    ['bait', '🪤', 'bait', 'Clickbait / trash. Strong negative for these title words.'],
+    ['want', '👍', 'want', 'Want this. Counts as a finished video: these title words go up. Then pick why.'],
+    ['meh', '👎', 'skip', 'Not for me. Counts as an abandoned video. Then pick why: the reason decides what is learned.'],
     null,
     ['love', '❤', 'more', 'More from this channel: +20 to its boost, video counts as finished.'],
     ['channel', '⛔', 'block', 'Never show this channel again (−1000). Click again to undo.'],
@@ -587,7 +637,7 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
 
   function ensureBar(card, c, page) {
     let bar = card.querySelector('.mytube-bar');
-    if (!S.feedback) { if (bar) bar.remove(); return; }
+    if (!S.feedback) { for (const el of card.querySelectorAll('.mytube-bar, .mytube-why')) el.remove(); return; }
     if (!bar) {
       const thumb = findThumb(card);
       if (!thumb || !thumb.parentElement) return;
@@ -615,6 +665,44 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
     }
     const current = (profile.votes && profile.votes[c.id]) || '';
     for (const b of bar.querySelectorAll('button')) b.classList.toggle('on', b.dataset.vote === current);
+    ensureWhy(card, bar, c, page, current);
+  }
+
+  // Second row under the bar: reasons for the current vote. Rebuilt when the vote or the list changes.
+  function ensureWhy(card, bar, c, page, current) {
+    const next = bar.nextElementSibling;
+    let row = next && next.classList.contains('mytube-why') ? next : null;
+    const defs = (S.cardTags || []).filter((t) => (current === 'want' ? t.weight > 0 : t.weight <= 0));
+    if (!(current === 'want' || current === 'meh') || !defs.length) { if (row) row.remove(); return; }
+    const key = current + '|' + defs.map((t) => t.id + ':' + t.label + ':' + t.weight).join('|');
+    if (row && row.dataset.key !== key) { row.remove(); row = null; }
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'mytube-why';
+      row.dataset.key = key;
+      const lbl = document.createElement('span');
+      lbl.className = 'lbl';
+      lbl.textContent = 'why?';
+      row.appendChild(lbl);
+      for (const t of defs) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.why = t.id;
+        b.dataset.sign = t.weight > 0 ? 'pos' : t.weight < 0 ? 'neg' : 'zero';
+        b.textContent = t.label;
+        b.title = `${t.weight > 0 ? '+' : ''}${t.weight}${t.words ? ', also teaches title words' : t.weight ? ', channel only' : ', recorded only'}`;
+        b.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const hit = cache.get(card);
+          why(hit ? hit.c : c, t.id, page);
+        });
+        row.appendChild(b);
+      }
+      bar.insertAdjacentElement('afterend', row);
+    }
+    const picked = new Set((profile.whys && profile.whys[c.id]) || []);
+    for (const b of row.querySelectorAll('button')) b.classList.toggle('on', picked.has(b.dataset.why));
   }
 
   // Allow-list mode needs at least one source of positive signals, otherwise everything
@@ -758,7 +846,7 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
       const { id } = videoIdOf(card);
       if (!id) { clearCard(card); continue; }
       counts.cards++;
-      const sig = `${gen}|${page}|${id}|${watchedPctOf(card)}|${(profile.votes && profile.votes[id]) || ''}`;
+      const sig = `${gen}|${page}|${id}|${watchedPctOf(card)}|${(profile.votes && profile.votes[id]) || ''}|${((profile.whys && profile.whys[id]) || []).join(',')}`;
       let hit = cache.get(card);
       if (!hit || hit.sig !== sig || hit.titleLen === 0) {
         const c = extract(card);

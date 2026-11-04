@@ -1,7 +1,7 @@
 // Shared settings helpers: defaults, merge, load, save.
 // Used by content.js, options, popup and background (via importScripts).
 
-const MYTUBE_SETTINGS_VERSION = 10;
+const MYTUBE_SETTINGS_VERSION = 11;
 const MYTUBE_OPS = ['<', '<=', '>', '>=', '=', '!='];
 
 function mytubeId() {
@@ -14,6 +14,7 @@ function mytubeDefaults() {
   return {
     app: 'mytube',
     version: MYTUBE_SETTINGS_VERSION,
+    savedAt: 0,
     enabled: true,
     toggles,
     custom: [],
@@ -43,6 +44,8 @@ function mytubeDefaults() {
       },
     },
     dataset: { enabled: true },
+    // Sync through a private GitHub gist (token lives in storage key syncToken, not here).
+    sync: { enabled: false, gistId: '', intervalMinutes: 10, includeSettings: true },
     sponsorblock: {
       enabled: true,
       server: 'https://sponsor.ajay.app',
@@ -73,6 +76,7 @@ function mytubeDefaults() {
       feedback: true,
       tagBar: true,
       tags: MYTUBE_DEFAULT_TAGS.map((t) => ({ ...t })),
+      cardTags: MYTUBE_DEFAULT_CARD_TAGS.map((t) => ({ ...t })),
       interests: [],
       avoid: [],
       baitWords: [
@@ -96,10 +100,8 @@ function mytubeDefaults() {
           when: [{ key: 'vote', op: '=', value: 'want' }] },
         { enabled: true, name: 'Voted: more from channel', score: 100,
           when: [{ key: 'vote', op: '=', value: 'love' }] },
-        { enabled: true, name: 'Voted: meh', score: -100,
+        { enabled: true, name: 'Voted: skip', score: -100,
           when: [{ key: 'vote', op: '=', value: 'meh' }] },
-        { enabled: true, name: 'Voted: bait', score: -100,
-          when: [{ key: 'vote', op: '=', value: 'bait' }] },
         { enabled: true, name: 'Already watched (≥ 90 %)', score: -100,
           when: [{ key: 'watchedPct', op: '>=', value: 90 }] },
         { enabled: true, name: 'Favourite channel (from history)', score: 25,
@@ -175,6 +177,33 @@ const MYTUBE_LEGACY_TAGS = [
   ['quality', 'useful', 'interesting', 'fun', 'calm', 'boring', 'empty', 'toolong', 'bait', 'rage'],
 ];
 
+// Reasons for the card bar: positive ones appear after "want", the rest after "skip".
+// Same shape as the watch tags: weight adds to voteScore, words = teaches title words.
+const MYTUBE_DEFAULT_CARD_TAGS = [
+  // why I want it
+  { id: 'topic', label: 'my topic', weight: 1, words: true },
+  { id: 'curious', label: 'curious', weight: 1, words: true },
+  { id: 'trusted', label: 'trusted channel', weight: 1, words: false },
+  // why I skip it
+  { id: 'offtopic', label: 'not my topic', weight: -2, words: true },
+  { id: 'seen', label: 'seen it / know it', weight: 0, words: false },
+  { id: 'notnow', label: 'not now', weight: 0, words: false },
+  { id: 'toolong', label: 'too long', weight: -1, words: false },
+  { id: 'tooshort', label: 'too short', weight: -1, words: false },
+  { id: 'old', label: 'outdated', weight: -1, words: false },
+  { id: 'repeat', label: 'same again', weight: -1, words: false },
+  { id: 'slop', label: 'low effort / AI', weight: -2, words: false },
+  { id: 'bait', label: 'bait', weight: -3, words: true },
+  { id: 'rage', label: 'rage / drama', weight: -2, words: true },
+];
+
+function mytubeTagList(arr) {
+  return arr
+    .filter((t) => t && typeof t === 'object' && typeof t.id === 'string' && /^[a-z0-9_-]{1,32}$/.test(t.id))
+    .map((t) => ({ id: t.id, label: typeof t.label === 'string' && t.label.trim() ? t.label.trim().slice(0, 32) : t.id,
+      weight: Math.max(-3, Math.min(3, Math.round(Number(t.weight) || 0))), words: t.words === true }));
+}
+
 // Default rule sets from earlier versions, by name. Untouched sets are replaced on migration.
 const MYTUBE_LEGACY_QUALITY = [
   ['Экономия трафика в браузере', 'Медленная сеть (< 1.5 Мбит/с)', 'Средняя сеть (< 4 Мбит/с)',
@@ -208,6 +237,12 @@ const MYTUBE_LEGACY_RECS = [
     'Clickbait: ALL CAPS title', 'Clickbait: too many "!"', 'Example: unfinished goes up', 'Example: shorter than 2 min',
     'Example: longer than 3 h', 'Example: on Home, older than a year', 'Example: under 1000 views', 'Example: word in title'],
   ['Tagged positive', 'Tagged negative', 'Channel I tag well', 'Channel I tag badly', 'Voted: want', 'Voted: meh', 'Voted: bait',
+    'Already watched (≥ 90 %)', 'Favourite channel (from history)', 'Channel I rarely finish',
+    'Looks like what I watch (title keywords)', 'Matches my interests', 'New channel on my interests', 'New channel on my topics',
+    'On my avoid list', 'Bait words in title', 'Looks like videos I bail on', 'Viral from a channel I never watched',
+    'Clickbait: ALL CAPS title', 'Clickbait: too many "!"', 'Example: unfinished goes up', 'Example: shorter than 2 min',
+    'Example: longer than 3 h', 'Example: on Home, older than a year', 'Example: under 1000 views', 'Example: word in title'],
+  ['Tagged positive', 'Tagged negative', 'Channel I tag well', 'Channel I tag badly', 'Voted: want', 'Voted: more from channel', 'Voted: meh', 'Voted: bait',
     'Already watched (≥ 90 %)', 'Favourite channel (from history)', 'Channel I rarely finish',
     'Looks like what I watch (title keywords)', 'Matches my interests', 'New channel on my interests', 'New channel on my topics',
     'On my avoid list', 'Bait words in title', 'Looks like videos I bail on', 'Viral from a channel I never watched',
@@ -314,13 +349,8 @@ function mytubeMerge(stored) {
     // Migration from version < 10: a never-edited tag set is replaced with the current defaults.
     const legacyTags = Number(stored.version) < 10 && Array.isArray(r.tags)
       && MYTUBE_LEGACY_TAGS.some((ids) => r.tags.length === ids.length && r.tags.every((t, i) => t && t.id === ids[i]));
-    if (Array.isArray(r.tags) && !legacyTags) {
-      const tags = r.tags
-        .filter((t) => t && typeof t === 'object' && typeof t.id === 'string' && /^[a-z0-9_-]{1,32}$/.test(t.id))
-        .map((t) => ({ id: t.id, label: typeof t.label === 'string' && t.label.trim() ? t.label.trim().slice(0, 32) : t.id,
-          weight: Math.max(-3, Math.min(3, Math.round(Number(t.weight) || 0))), words: t.words === true }));
-      if (tags.length) o.tags = tags;
-    }
+    if (Array.isArray(r.tags) && !legacyTags) { const tags = mytubeTagList(r.tags); if (tags.length) o.tags = tags; }
+    if (Array.isArray(r.cardTags)) { const tags = mytubeTagList(r.cardTags); if (tags.length) o.cardTags = tags; }
     for (const k of ['interests', 'avoid', 'baitWords']) {
       if (Array.isArray(r[k])) o[k] = r[k].map((w) => String(w).trim()).filter(Boolean);
     }
@@ -333,7 +363,7 @@ function mytubeMerge(stored) {
         o.channels[key] = { name: typeof v.name === 'string' && v.name ? v.name : key, boost };
       }
     }
-    if (Array.isArray(r.rules) && !(Number(stored.version) < 10 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
+    if (Array.isArray(r.rules) && !(Number(stored.version) < 11 && mytubeIsLegacyDefaults(r.rules, MYTUBE_LEGACY_RECS))) {
       o.rules = r.rules
         .filter((x) => x && typeof x === 'object')
         .map((x) => ({
@@ -352,6 +382,14 @@ function mytubeMerge(stored) {
         }));
     }
   }
+  if (stored.sync && typeof stored.sync === 'object') {
+    const y = stored.sync;
+    if (typeof y.enabled === 'boolean') out.sync.enabled = y.enabled;
+    if (typeof y.gistId === 'string') out.sync.gistId = y.gistId.trim();
+    if (Number(y.intervalMinutes) >= 1) out.sync.intervalMinutes = Math.round(Number(y.intervalMinutes));
+    if (typeof y.includeSettings === 'boolean') out.sync.includeSettings = y.includeSettings;
+  }
+  if (Number(stored.savedAt) > 0) out.savedAt = Number(stored.savedAt);
   return out;
 }
 
@@ -362,5 +400,6 @@ function mytubeLoad() {
 }
 
 function mytubeSave(settings) {
+  settings.savedAt = Date.now();   // sync: the newer settings win
   return chrome.storage.local.set({ settings });
 }

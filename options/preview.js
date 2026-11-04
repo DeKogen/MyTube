@@ -296,7 +296,7 @@ const MYTUBE_PREVIEW = (() => {
       el.prepend(badge);
       if (r.feedback) {
         const thumb = el.querySelector('.yt-thumb');
-        thumb.insertAdjacentElement('afterend', h('div', 'yt-votebar', null, [['👍 want', 'want'], ['👎 skip', 'meh'], ['🪤 bait', 'bait'], ['❤ more', 'love'], ['⛔ block', 'channel']].map(([txt, v]) => h('span', 'yt-vote' + (c.vote === v ? ' on ' + v : ''), txt))));
+        thumb.insertAdjacentElement('afterend', h('div', 'yt-votebar', null, [['👍 want', 'want'], ['👎 skip', 'meh'], ['❤ more', 'love'], ['⛔ block', 'channel']].map(([txt, v]) => h('span', 'yt-vote' + (c.vote === v ? ' on ' + v : ''), txt))));
       }
       if (state === 'hide') el.append(h('span', 'yt-hidden', 'hidden'));
       grid.appendChild(el);

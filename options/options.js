@@ -220,6 +220,8 @@ function renderRecsStatic() {
   const r = S.recs;
   $('r-enabled').checked = r.enabled;
   $('r-hide').value = r.hideBelow;
+  $('r-perch').value = r.perChannel;
+  $('r-explore').value = r.explore;
   $('r-dim').value = r.dimBelow;
   $('r-sort').checked = r.sort;
   $('r-score').checked = r.showScore;
@@ -462,6 +464,8 @@ function bindRecs() {
   $('r-sort').addEventListener('change', (e) => { r().sort = e.target.checked; save(); });
   $('r-score').addEventListener('change', (e) => { r().showScore = e.target.checked; save(); });
   $('r-learn').addEventListener('change', (e) => { r().learn.enabled = e.target.checked; save(); });
+  $('r-perch').addEventListener('input', (e) => { if (e.target.value !== '') { r().perChannel = Math.max(0, Math.round(Number(e.target.value))); save(); } });
+  $('r-explore').addEventListener('input', (e) => { if (e.target.value !== '') { r().explore = Math.min(100, Math.max(0, Math.round(Number(e.target.value)))); save(); } });
   $('r-hide').addEventListener('input', (e) => { if (e.target.value !== '') { r().hideBelow = Number(e.target.value); save(); } });
   $('r-dim').addEventListener('input', (e) => { if (e.target.value !== '') { r().dimBelow = Number(e.target.value); save(); } });
   $('r-pages').addEventListener('change', (e) => {

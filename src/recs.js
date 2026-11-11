@@ -62,6 +62,7 @@ const MYTUBE_RECS = (() => {
 [data-mytube-rec="hide"]{display:none!important}
 [data-mytube-rec="dim"]{opacity:.35!important;filter:grayscale(.8)}
 [data-mytube-rec="dim"]:hover{opacity:1!important;filter:none}
+[data-mytube-explore] a#thumbnail{outline:2px dashed rgba(62,166,255,.55);outline-offset:-2px;border-radius:12px}
 [data-mytube-score]{position:relative}
 .mytube-score{position:absolute;top:6px;left:6px;z-index:10;background:rgba(30,30,30,.85);color:#fff;font:600 11px/1 system-ui,Segoe UI,sans-serif;padding:4px 6px;border-radius:4px;cursor:help;white-space:pre}
 .mytube-score.neg{background:rgba(170,40,40,.9)}
@@ -544,6 +545,7 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
   function clearCard(card) {
     if (card.hasAttribute('data-mytube-rec')) card.removeAttribute('data-mytube-rec');
     if (card.hasAttribute('data-mytube-score')) card.removeAttribute('data-mytube-score');
+    if (card.hasAttribute('data-mytube-explore')) card.removeAttribute('data-mytube-explore');
     if (card.style.order) card.style.order = '';
     for (const b of card.querySelectorAll(':scope > .mytube-score, .mytube-bar, .mytube-why')) b.remove();
   }
@@ -714,11 +716,35 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
   }
   let gateOn = false;   // computed once per scan
 
+  // Per-scan variety state, cards are visited in DOM order so decisions stay stable as the feed grows.
+  let mix = { shown: {}, seen: 0, explored: 0 };
+
   function applyCard(card, res, page, c) {
     const s = res.total;
     const gate = gateOn && S.onlyPositive && S.onlyPositive[page];
     let state = s < S.hideBelow ? 'hide' : s < S.dimBelow ? 'dim' : '';
-    if (gate && s <= 0 && state !== 'hide') { state = 'hide'; if (!res.why.length) res.why.push('no positive reason'); }
+    let note = '';
+    if (gate && state !== 'hide') {
+      mix.seen++;
+      const ch = c.channelKey || c.channelName || '';
+      const n = ch ? mix.shown[ch] || 0 : 0;
+      const wanted = profile.votes && (profile.votes[c.id] === 'want' || profile.votes[c.id] === 'love');
+      const cap = Number(S.perChannel) || 0;
+      if (s <= 0) {
+        // Exploration: a neutral card from a channel not on screen yet, up to explore % of the feed.
+        const share = Number(S.explore) || 0;
+        if (state === '' && ch && !n && share > 0 && mix.explored * 100 < share * mix.seen) {
+          mix.explored++;
+          note = 'explore: new channel';
+        } else { state = 'hide'; note = 'no positive reason'; }
+      } else if (cap && ch && n >= cap && !wanted) {
+        state = 'hide';
+        note = `channel cap: ${cap} per page`;
+      }
+      if (state !== 'hide' && ch) mix.shown[ch] = n + 1;
+    }
+    if (note === 'explore: new channel') card.setAttribute('data-mytube-explore', '');
+    else if (card.hasAttribute('data-mytube-explore')) card.removeAttribute('data-mytube-explore');
     const shown = state === 'hide' && revealed ? 'dim' : state;
     if (shown) card.setAttribute('data-mytube-rec', shown);
     else if (card.hasAttribute('data-mytube-rec')) card.removeAttribute('data-mytube-rec');
@@ -738,7 +764,8 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
       }
       badge.textContent = (s > 0 ? '+' : '') + s;
       badge.className = 'mytube-score' + (s < 0 ? ' neg' : s > 0 ? ' pos' : '');
-      badge.title = res.why.length ? res.why.join('\n') : 'No rule matched';
+      const why = note ? [...res.why, note] : res.why;
+      badge.title = why.length ? why.join('\n') : 'No rule matched';
     } else {
       if (card.hasAttribute('data-mytube-score')) card.removeAttribute('data-mytube-score');
       if (badge) badge.remove();
@@ -838,6 +865,7 @@ html:not([dark]) #mytube-tags button{background:rgba(0,0,0,.05);color:#333;borde
     if (page === 'related') renderTagBar(); else { const vb = document.getElementById('mytube-tags'); if (vb) vb.remove(); }
     const active = !SKIP_PATH.test(location.pathname) && !!S.pages[page];
     gateOn = gateReady(S, profile);
+    mix = { shown: {}, seen: 0, explored: 0 };
     const counts = { scored: 0, hidden: 0, dimmed: 0, cards: 0, titled: 0, bars: 0 };
     for (const card of document.querySelectorAll(CARD_SEL)) {
       if (card.parentElement && card.parentElement.closest(CARD_SEL)) continue; // nested card

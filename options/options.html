@@ -93,6 +93,8 @@
       <h3>Discovery</h3>
       <p class="muted">Allow-list mode: on these pages a card is shown only when it has a positive score, i.e. some reason you would want it (a channel you finish, your interests, a new channel on your topics). Everything without a reason is hidden; the chip in the corner reveals it. The mode stays off until there is at least one source of positive signals: an interest below, a channel with a positive boost, or two channels you finish.</p>
       <div id="r-only"></div>
+      <div class="inline"><label>Max cards per channel</label><input id="r-perch" type="number" min="0" style="width:90px"><small class="muted">0 = no cap. A card you voted "want" ignores the cap.</small></div>
+      <div class="inline"><label>Explore new channels, % of feed</label><input id="r-explore" type="number" min="0" max="100" style="width:90px"><small class="muted">Neutral cards (score 0) from channels not on screen yet, outlined in blue. Vote want / skip on them to teach the feed.</small></div>
       <label class="toggle"><span class="switch"><input type="checkbox" id="r-chip"><i></i></span><span class="text"><b>Show "N hidden · show" chip in the corner</b></span></label>
       <label class="toggle"><span class="switch"><input type="checkbox" id="r-tagbar"><i></i></span><span class="text"><b>Tag bar under the player</b><small>Pick any tags after watching. Glows "How was it?" at 80 % or at the end. The bar groups tags by sign: good · neutral · wrong. Positive tags count as a finished video, negative as abandoned, zero is only recorded. Only tags with "words" also teach the title-word profile (topic tags); the rest judge the channel only (craft tags).</small></span></label>
       <div id="r-tags"></div>

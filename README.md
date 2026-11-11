@@ -82,6 +82,8 @@ Text keys support `contains`, `!contains` and `~` (regex).
 
 Home is the discovery feed: it is no longer hidden or redirected by default. In allow-list mode (on for Home and the related column by default) a card is shown only when its score is positive, so it needs a reason: a channel you finish, a match with your interests list, a new channel on your topics. Everything else is hidden; a chip in the corner shows "N hidden · show" and reveals them dimmed.
 
+So the feed does not collapse into one channel, allow-list pages have two variety limits (options → Discovery): at most **2 cards per channel** (a card you voted want ignores the cap), and up to **35 % of the feed** is filled with neutral cards (score ≤ 0, not dimmed) from channels not on screen yet, at most one per channel, outlined in blue dashes. Want / skip on them is how the feed learns new channels. The score tooltip shows `channel cap` or `explore: new channel`.
+
 Signals added for this:
 
 - **Interests / Avoid lists** in options → `interestHits`, `avoidHits`.

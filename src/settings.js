@@ -73,6 +73,10 @@ function mytubeDefaults() {
       // Discovery: on these pages a card needs a positive score to be shown at all.
       onlyPositive: { home: true, subs: false, search: false, related: true, channel: false, other: false },
       hiddenChip: true,
+      // Variety on allow-list pages: at most perChannel cards from one channel (0 = no cap),
+      // and up to explore % of the feed may be neutral cards from channels not shown yet.
+      perChannel: 2,
+      explore: 35,
       feedback: true,
       tagBar: true,
       tags: MYTUBE_DEFAULT_TAGS.map((t) => ({ ...t })),
@@ -345,6 +349,8 @@ function mytubeMerge(stored) {
       for (const k of Object.keys(o.onlyPositive)) if (typeof r.onlyPositive[k] === 'boolean') o.onlyPositive[k] = r.onlyPositive[k];
     }
     for (const k of ['hiddenChip', 'feedback', 'tagBar']) if (typeof r[k] === 'boolean') o[k] = r[k];
+    if (Number.isFinite(Number(r.perChannel)) && r.perChannel !== '' && r.perChannel !== null) o.perChannel = Math.max(0, Math.round(Number(r.perChannel)));
+    if (Number.isFinite(Number(r.explore)) && r.explore !== '' && r.explore !== null) o.explore = Math.min(100, Math.max(0, Math.round(Number(r.explore))));
     if (typeof r.verdictBar === 'boolean') o.tagBar = r.verdictBar;
     // Migration from version < 10: a never-edited tag set is replaced with the current defaults.
     const legacyTags = Number(stored.version) < 10 && Array.isArray(r.tags)

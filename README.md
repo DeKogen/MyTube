@@ -113,9 +113,19 @@ Read-only: no voting or submitting.
 
 ## Ads
 
-Nothing is blocked on the network: that is what YouTube's "Ad blockers violate YouTube's Terms of Service" popup reacts to (an ad request that fails). Instead `player.js` does what uBlock Origin's YouTube filters do: it strips the ad schedule (`adPlacements`, `adSlots`, `playerAds`, `adBreakHeartbeatParams`) and the feed ad items (`adSlotRenderer` and friends) from YouTube's own data before YouTube's code reads it. Entry points covered: inline `ytInitialPlayerResponse` / `ytInitialData` (property setters installed at `document_start`), `JSON.parse`, `Response.json`, `fetch` and XHR bodies for `/youtubei/v1/*`, the clean `fetch` YouTube pulls from a freshly inserted iframe (the iframe gets ours, the inline script doing it is emptied, like uBO's `rmnt`). A 500 ms fallback presses Skip, fast-forwards muted through anything that still plays and seeks past server-stitched ads (`SSAP, AD` in stats for nerds). The CSS toggle for ad cards uses EasyList's selectors and deliberately leaves `#player-ads` and companion ads alone, because hiding those is the detectable part.
+Nothing is blocked on the network. `player.js` does what uBlock Origin's YouTube filters do: it strips the ad schedule (`adPlacements`, `adSlots`, `playerAds`, `adBreakHeartbeatParams`) and the feed ad items (`adSlotRenderer` and friends) from YouTube's own data before YouTube's code reads it. Entry points covered: inline `ytInitialPlayerResponse` / `ytInitialData` (property setters installed at `document_start`), `fetch` and XHR bodies for `/youtubei/v1/*`, and the clean `fetch` YouTube pulls from a freshly inserted iframe (the iframe gets ours, the inline script doing it is emptied, like uBO's `rmnt`).
 
-This is an arms race: when YouTube changes the data shape, compare with uBO's `filters/quick-fixes.txt` in uAssets and update the key lists at the top of `player.js`.
+YouTube runs a set of probes on every watch page and reports each result to the server, which then serves the "Ad blockers violate YouTube's Terms of Service" screen. The code is written around them, and these are the rules to keep:
+
+- `JSON.parse` and `Response.prototype.json` stay untouched. YouTube parses fixtures that contain `adPlacements` through them and compares the result with the original object.
+- A `Request` whose `url` getter was overridden on the instance (YouTube fakes `/youtubei/v1/player` over a `data:` URL) is read through the prototype getter, so the fixture is left alone.
+- No synthetic click on the skip button (`isTrusted` is checked), no seeking or fast-forward inside an ad (progress faster than wall-clock is reported). An ad that still plays is only muted; server-stitched ads (`SSAP, AD` in stats for nerds) are skipped by seeking, as uBO does.
+- Never hide `#player-ads`, and give every ad selector a real ancestor: YouTube appends probe elements to `<body>` (`#player-ads`, a bare `.ytd-ad-slot-renderer` chain) and reports a hidden one.
+- Never remove `auxiliaryUi.messageRenderers` from a player response: the server signs its presence.
+- The player event `onAbnormalityDetected` turns a detection into the enforcement screen; the callbacks that register its listeners are dropped from `Promise.prototype.then`, as uBO's quick-fixes do.
+- Any network-level blocker on youtube.com must be off (Vivaldi's built-in blocker, DNS blockers): YouTube fetches an ad-tier stream URL and `googleads.g.doubleclick.net/pagead/id` on purpose and reports a failed one.
+
+This is an arms race: when ads come back or the popup returns, compare with uBO's `filters/quick-fixes.txt` in uAssets and re-read the probe list in YouTube's `desktop_polymer` bundle (search for `biscottiBasedDetection`).
 
 ## When YouTube changes markup
 

@@ -7,11 +7,25 @@
 
   // ---------- ads ----------
   // The way uBlock Origin does it: YouTube's own data carries the ad schedule (adPlacements,
-  // adSlots, playerAds) and the feed ad cards (adSlotRenderer). They are stripped before
-  // YouTube's code reads them, at every entry point: inline ytInitialPlayerResponse /
-  // ytInitialData, JSON.parse, fetch and XHR responses, and the "clean" fetch YouTube tries
-  // to take from a fresh iframe. Nothing is blocked on the network, so the player never sees
-  // a failed ad request, which is what the "ad blockers violate" popup reacts to.
+  // adSlots, playerAds) and the feed ad cards (adSlotRenderer). They are stripped from the
+  // network responses before YouTube's code reads them: fetch and XHR bodies of the innertube
+  // endpoints, the inline ytInitialPlayerResponse / ytInitialData, and the "clean" fetch
+  // YouTube tries to take from a fresh iframe. Nothing is blocked on the network.
+  //
+  // YouTube runs a set of probes on every watch page ("biscotti based detection") and reports
+  // each result to the server, which then serves the "ad blockers violate" screen. What is
+  // deliberately NOT done here, because the probes check exactly these things:
+  //  - JSON.parse and Response.prototype.json are left alone: YouTube parses fixtures that
+  //    contain adPlacements through them and compares the result with the original object;
+  //  - a Request whose url getter was overridden on the instance to look like /youtubei/v1/player
+  //    is read through the prototype getter, so the fixture it really carries stays intact;
+  //  - no synthetic clicks on the skip button (isTrusted is checked), no seeking or fast-forward
+  //    inside an ad (progress faster than wall-clock time is flagged);
+  //  - nothing hides #player-ads, and no selector matches the probe elements YouTube appends
+  //    to <body> to see whether a blocker hides them (see the ads-ui toggle in registry.js).
+  // The player event "onAbnormalityDetected" is what turns a detection into the enforcement
+  // screen; its listeners are registered inside Promise.then callbacks, and those callbacks
+  // are dropped the way uBO's quick-fixes do it.
   // The flag is read synchronously from localStorage because settings arrive later than the
   // inline data; content.js keeps it in sync with the "ads-video" toggle.
   let adsOn = true;
@@ -19,7 +33,7 @@
   const AD_KEYS = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
   const AD_ITEMS = ['adSlotRenderer', 'promotedSparklesWebRenderer', 'displayAdRenderer', 'promotedVideoRenderer', 'inFeedAdLayoutRenderer',
     'brandVideoSingletonRenderer', 'brandVideoShelfRenderer', 'searchPyvRenderer', 'actionCompanionAdRenderer', 'companionSlotRenderer'];
-  const AD_URL = /\/youtubei\/v1\/(player|next|browse|search|get_watch|reel\/)|\/(watch|playlist)\?/;
+  const AD_URL = /\/youtubei\/v1\/(player|next|browse|search|get_watch|resolve_url|reel\/)|\/(watch|playlist)\?/;
   const AD_TEXT = /"(adPlacements|adSlots|playerAds|adBreakHeartbeatParams|adSlotRenderer|promotedSparklesWebRenderer|displayAdRenderer)"/;
   let adsPruned = 0;
 
@@ -32,6 +46,8 @@
     return !!(ep && ep.targetId === 'engagement-panel-ads');
   }
 
+  // Removes the ad keys and ad items in place. The enforcement message itself
+  // (auxiliaryUi.messageRenderers) is never touched: its presence is signed by the server.
   function prune(v, depth) {
     if (!adsOn || !v || typeof v !== 'object' || depth > 80) return v;
     if (Array.isArray(v)) {
@@ -58,16 +74,19 @@
     }
   }
 
-  JSON.parse = function (text, reviver) { return prune(origParse.call(JSON, text, reviver), 0); };
-
-  const origJson = Response.prototype.json;
-  Response.prototype.json = function () { return origJson.call(this).then((o) => prune(o, 0)); };
+  // The real URL of a fetch input. An instance-level url getter is ignored on purpose.
+  const requestUrl = typeof Request === 'function' ? Object.getOwnPropertyDescriptor(Request.prototype, 'url') : null;
+  function fetchUrl(input) {
+    if (typeof input === 'string') return input;
+    if (!input || typeof input !== 'object') return '';
+    try { if (requestUrl && requestUrl.get && input instanceof Request) return String(requestUrl.get.call(input)); } catch (e) { /* other realm */ }
+    try { return String(input.url !== undefined ? input.url : input); } catch (e) { return ''; }
+  }
 
   const origFetch = window.fetch;
   function hookedFetch(input, init) {
-    const url = typeof input === 'string' ? input : input && input.url ? input.url : '';
     const p = origFetch.call(window, input, init);
-    if (!adsOn || !AD_URL.test(url)) return p;
+    if (!adsOn || !AD_URL.test(fetchUrl(input))) return p;
     return p.then(async (res) => {
       try {
         if (!/json/.test(res.headers.get('content-type') || '')) return res;
@@ -111,14 +130,14 @@
     } catch (e) { /* not configurable */ }
   }
 
-  // YouTube takes an unhooked fetch from a freshly inserted iframe: give that iframe ours.
+  // YouTube takes an unhooked fetch (and Request) from a freshly inserted iframe: give it ours.
   const origAppend = Node.prototype.appendChild;
   Node.prototype.appendChild = function (node) {
     const r = origAppend.call(this, node);
     if (adsOn && node && node.localName === 'iframe') {
       try {
         const w = node.contentWindow;
-        if (w && w.fetch !== hookedFetch) { w.fetch = hookedFetch; w.JSON.parse = JSON.parse; }
+        if (w && w.fetch !== hookedFetch) { w.fetch = hookedFetch; w.Request = window.Request; }
       } catch (e) { /* cross-origin */ }
     }
     return r;
@@ -135,23 +154,31 @@
     }
   }).observe(document, { childList: true, subtree: true });
 
-  // Fallback for whatever still plays: skip button, fast-forward muted, and server-stitched
-  // (SSAP) ads that the player reports in stats for nerds.
+  // The callbacks that register the "onAbnormalityDetected" listeners are dropped (uBO).
+  const origThen = Promise.prototype.then;
+  const fnText = Function.prototype.toString;
+  Promise.prototype.then = function (onOk, onErr) {
+    if (adsOn && typeof onOk === 'function') {
+      try { if (fnText.call(onOk).includes('onAbnormalityDetected')) onOk = function () {}; } catch (e) { /* exotic function */ }
+    }
+    return origThen.call(this, onOk, onErr);
+  };
+
+  // Fallback for an ad that still plays (pruning missed it): mute it, nothing else. Clicking
+  // the skip button or seeking inside the ad is exactly what YouTube flags. Server-stitched
+  // ads (SSAP) are skipped the way uBO does it, by seeking past the segment that stats for
+  // nerds reports.
   let adMuted = null;
   function adTick() {
     if (!adsOn) return;
     const p = document.getElementById('movie_player');
     if (!p) return;
     const video = p.querySelector('video');
-    if (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')) {
-      const btn = p.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-slot button');
-      if (btn) btn.click();
-      if (video) {
-        if (adMuted === null) adMuted = video.muted;
-        video.muted = true;
-        if (isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.5) video.currentTime = video.duration;
-      }
-    } else if (adMuted !== null) {
+    const inAd = p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting');
+    if (inAd && video) {
+      if (adMuted === null) adMuted = video.muted;
+      video.muted = true;
+    } else if (!inAd && adMuted !== null) {
       if (video) video.muted = adMuted;
       adMuted = null;
     }

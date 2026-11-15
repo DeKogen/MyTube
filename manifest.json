@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MyTube",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Personal YouTube: hides the noise, picks video quality by rules, scores recommendations, skips sponsors.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "permissions": ["storage", "alarms", "nativeMessaging", "unlimitedStorage"],

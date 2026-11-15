@@ -1,7 +1,7 @@
 // Shared settings helpers: defaults, merge, load, save.
 // Used by content.js, options, popup and background (via importScripts).
 
-const MYTUBE_SETTINGS_VERSION = 11;
+const MYTUBE_SETTINGS_VERSION = 12;
 const MYTUBE_OPS = ['<', '<=', '>', '>=', '=', '!='];
 
 function mytubeId() {
@@ -274,6 +274,8 @@ function mytubeMerge(stored) {
     if (Number(stored.version) < 5) out.toggles['live-items'] = true;
     // Migration from version < 6: Home is the discovery feed now (scored, positive-only).
     if (Number(stored.version) < 6) { out.toggles['home-feed'] = false; out.toggles['home-redirect'] = false; }
+    // Migration from version < 12: hidden ad slots trigger YouTube's anti-adblock popup.
+    if (Number(stored.version) < 12) out.toggles['ads-ui'] = false;
   }
 
   if (Array.isArray(stored.custom)) {

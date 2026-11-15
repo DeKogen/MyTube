@@ -111,6 +111,10 @@ Segments come from the public [SponsorBlock](https://sponsor.ajay.app) database,
 
 Read-only: no voting or submitting.
 
+## Ads
+
+MyTube does not block ads. The toggle "Ad slots in feeds, header and under the player" only hides the empty ad containers with CSS, but YouTube counts that as an ad blocker and shows the "Ad blockers violate YouTube's Terms of Service" popup, so it is off by default and gets switched off on update. Turn it on only if you accept the popup.
+
 ## When YouTube changes markup
 
 Selectors in `registry.js` follow the current YouTube DOM. When something stops hiding, grab a new selector with the picker and replace the old one.

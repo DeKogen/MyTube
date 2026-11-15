@@ -113,7 +113,9 @@ Read-only: no voting or submitting.
 
 ## Ads
 
-MyTube does not block ads. The toggle "Ad slots in feeds, header and under the player" only hides the empty ad containers with CSS, but YouTube counts that as an ad blocker and shows the "Ad blockers violate YouTube's Terms of Service" popup, so it is off by default and gets switched off on update. Turn it on only if you accept the popup.
+Nothing is blocked on the network: that is what YouTube's "Ad blockers violate YouTube's Terms of Service" popup reacts to (an ad request that fails). Instead `player.js` does what uBlock Origin's YouTube filters do: it strips the ad schedule (`adPlacements`, `adSlots`, `playerAds`, `adBreakHeartbeatParams`) and the feed ad items (`adSlotRenderer` and friends) from YouTube's own data before YouTube's code reads it. Entry points covered: inline `ytInitialPlayerResponse` / `ytInitialData` (property setters installed at `document_start`), `JSON.parse`, `Response.json`, `fetch` and XHR bodies for `/youtubei/v1/*`, the clean `fetch` YouTube pulls from a freshly inserted iframe (the iframe gets ours, the inline script doing it is emptied, like uBO's `rmnt`). A 500 ms fallback presses Skip, fast-forwards muted through anything that still plays and seeks past server-stitched ads (`SSAP, AD` in stats for nerds). The CSS toggle for ad cards uses EasyList's selectors and deliberately leaves `#player-ads` and companion ads alone, because hiding those is the detectable part.
+
+This is an arms race: when YouTube changes the data shape, compare with uBO's `filters/quick-fixes.txt` in uAssets and update the key lists at the top of `player.js`.
 
 ## When YouTube changes markup
 

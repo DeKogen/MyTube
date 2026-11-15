@@ -49,11 +49,15 @@
   // ---------- bridge to player.js (MAIN world) ----------
   function pushToPlayer() {
     if (!S) return;
+    const ads = S.enabled && !!S.toggles['ads-video'];
+    // player.js reads this synchronously at document_start, before settings can arrive
+    try { localStorage.setItem('mytube-ads', ads ? '1' : '0'); } catch (e) { /* no storage */ }
     window.postMessage(
       {
         source: 'mytube', type: 'settings',
         quality: S.enabled ? S.quality : { enabled: false },
         sponsorblock: S.enabled ? S.sponsorblock : { enabled: false },
+        ads,
       },
       '*'
     );

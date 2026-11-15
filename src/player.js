@@ -5,6 +5,166 @@
   if (window.__mytubePlayerLoaded) return;
   window.__mytubePlayerLoaded = true;
 
+  // ---------- ads ----------
+  // The way uBlock Origin does it: YouTube's own data carries the ad schedule (adPlacements,
+  // adSlots, playerAds) and the feed ad cards (adSlotRenderer). They are stripped before
+  // YouTube's code reads them, at every entry point: inline ytInitialPlayerResponse /
+  // ytInitialData, JSON.parse, fetch and XHR responses, and the "clean" fetch YouTube tries
+  // to take from a fresh iframe. Nothing is blocked on the network, so the player never sees
+  // a failed ad request, which is what the "ad blockers violate" popup reacts to.
+  // The flag is read synchronously from localStorage because settings arrive later than the
+  // inline data; content.js keeps it in sync with the "ads-video" toggle.
+  let adsOn = true;
+  try { adsOn = localStorage.getItem('mytube-ads') !== '0'; } catch (e) { /* no storage */ }
+  const AD_KEYS = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
+  const AD_ITEMS = ['adSlotRenderer', 'promotedSparklesWebRenderer', 'displayAdRenderer', 'promotedVideoRenderer', 'inFeedAdLayoutRenderer',
+    'brandVideoSingletonRenderer', 'brandVideoShelfRenderer', 'searchPyvRenderer', 'actionCompanionAdRenderer', 'companionSlotRenderer'];
+  const AD_URL = /\/youtubei\/v1\/(player|next|browse|search|get_watch|reel\/)|\/(watch|playlist)\?/;
+  const AD_TEXT = /"(adPlacements|adSlots|playerAds|adBreakHeartbeatParams|adSlotRenderer|promotedSparklesWebRenderer|displayAdRenderer)"/;
+  let adsPruned = 0;
+
+  function adItem(v) {
+    if (!v || typeof v !== 'object') return false;
+    for (const k of AD_ITEMS) if (k in v) return true;
+    const c = v.richItemRenderer && v.richItemRenderer.content;
+    if (c && typeof c === 'object') for (const k of AD_ITEMS) if (k in c) return true;
+    const ep = v.engagementPanelSectionListRenderer;
+    return !!(ep && ep.targetId === 'engagement-panel-ads');
+  }
+
+  function prune(v, depth) {
+    if (!adsOn || !v || typeof v !== 'object' || depth > 80) return v;
+    if (Array.isArray(v)) {
+      for (let i = v.length - 1; i >= 0; i--) {
+        if (adItem(v[i])) { v.splice(i, 1); adsPruned++; } else prune(v[i], depth + 1);
+      }
+      return v;
+    }
+    for (const k of AD_KEYS) if (k in v) { delete v[k]; adsPruned++; }
+    for (const k of Object.keys(v)) { const x = v[k]; if (x && typeof x === 'object') prune(x, depth + 1); }
+    return v;
+  }
+
+  const origParse = JSON.parse;
+  function pruneText(text) {
+    if (!adsOn || typeof text !== 'string' || !AD_TEXT.test(text)) return text;
+    try {
+      const before = adsPruned;
+      const o = origParse(text);
+      prune(o, 0);
+      return adsPruned > before ? JSON.stringify(o) : text;
+    } catch (e) {
+      return text;
+    }
+  }
+
+  JSON.parse = function (text, reviver) { return prune(origParse.call(JSON, text, reviver), 0); };
+
+  const origJson = Response.prototype.json;
+  Response.prototype.json = function () { return origJson.call(this).then((o) => prune(o, 0)); };
+
+  const origFetch = window.fetch;
+  function hookedFetch(input, init) {
+    const url = typeof input === 'string' ? input : input && input.url ? input.url : '';
+    const p = origFetch.call(window, input, init);
+    if (!adsOn || !AD_URL.test(url)) return p;
+    return p.then(async (res) => {
+      try {
+        if (!/json/.test(res.headers.get('content-type') || '')) return res;
+        const text = await res.clone().text();
+        const out = pruneText(text);
+        if (out === text) return res;
+        return new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers });
+      } catch (e) {
+        return res;
+      }
+    });
+  }
+  window.fetch = hookedFetch;
+
+  // XHR: the player reads responseText or response (json); both are pruned once per request.
+  const xhrCache = new WeakMap();
+  for (const prop of ['response', 'responseText']) {
+    const desc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, prop);
+    if (!desc || !desc.get) continue;
+    Object.defineProperty(XMLHttpRequest.prototype, prop, {
+      configurable: true, enumerable: true,
+      get() {
+        const r = desc.get.call(this);
+        if (!adsOn || !AD_URL.test(this.responseURL || '')) return r;
+        if (r && typeof r === 'object') return prune(r, 0);
+        if (typeof r !== 'string') return r;
+        const c = xhrCache.get(this);
+        if (c && c.raw === r) return c.out;
+        const out = pruneText(r);
+        xhrCache.set(this, { raw: r, out });
+        return out;
+      },
+    });
+  }
+
+  // Inline data assigned by the page: var ytInitialPlayerResponse = {...}
+  for (const name of ['ytInitialPlayerResponse', 'ytInitialData']) {
+    let val = window[name];
+    try {
+      Object.defineProperty(window, name, { configurable: true, enumerable: true, get() { return val; }, set(v) { val = prune(v, 0); } });
+    } catch (e) { /* not configurable */ }
+  }
+
+  // YouTube takes an unhooked fetch from a freshly inserted iframe: give that iframe ours.
+  const origAppend = Node.prototype.appendChild;
+  Node.prototype.appendChild = function (node) {
+    const r = origAppend.call(this, node);
+    if (adsOn && node && node.localName === 'iframe') {
+      try {
+        const w = node.contentWindow;
+        if (w && w.fetch !== hookedFetch) { w.fetch = hookedFetch; w.JSON.parse = JSON.parse; }
+      } catch (e) { /* cross-origin */ }
+    }
+    return r;
+  };
+
+  // The inline script that performs that iframe trick is neutralised before it runs (uBO: rmnt).
+  new MutationObserver((muts) => {
+    if (!adsOn) return;
+    for (const m of muts) {
+      for (const n of m.addedNodes) {
+        const s = n.nodeType === 1 && n.localName === 'script' ? n : n.nodeType === 3 && n.parentNode && n.parentNode.localName === 'script' ? n.parentNode : null;
+        if (s && !s.src && /window,"fetch"/.test(s.textContent || '')) { s.textContent = ''; s.type = 'text/plain'; }
+      }
+    }
+  }).observe(document, { childList: true, subtree: true });
+
+  // Fallback for whatever still plays: skip button, fast-forward muted, and server-stitched
+  // (SSAP) ads that the player reports in stats for nerds.
+  let adMuted = null;
+  function adTick() {
+    if (!adsOn) return;
+    const p = document.getElementById('movie_player');
+    if (!p) return;
+    const video = p.querySelector('video');
+    if (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')) {
+      const btn = p.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-slot button');
+      if (btn) btn.click();
+      if (video) {
+        if (adMuted === null) adMuted = video.muted;
+        video.muted = true;
+        if (isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.5) video.currentTime = video.duration;
+      }
+    } else if (adMuted !== null) {
+      if (video) video.muted = adMuted;
+      adMuted = null;
+    }
+    try {
+      const st = p.getStatsForNerds && p.getStatsForNerds();
+      if (st && typeof st.debug_info === 'string' && st.debug_info.startsWith('SSAP, AD')) {
+        const pr = p.getProgressState && p.getProgressState();
+        if (pr && pr.duration > 0) p.seekTo(pr.duration);
+      }
+    } catch (e) { /* no API */ }
+  }
+  setInterval(adTick, 500);
+
   const HEIGHT = {
     tiny: 144, small: 240, medium: 360, large: 480, hd720: 720,
     hd1080: 1080, hd1440: 1440, hd2160: 2160, hd2880: 2880, highres: 4320,
@@ -23,6 +183,7 @@
     if (e.source !== window || !e.data || e.data.source !== 'mytube') return;
     if (e.data.type === 'settings') {
       cfg = e.data.quality;
+      if (typeof e.data.ads === 'boolean') adsOn = e.data.ads;
       lastKey = '';
       schedule(50);
       sbSetConfig(e.data.sponsorblock);

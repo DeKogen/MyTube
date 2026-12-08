@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MyTube settings</title>
+  <link rel="stylesheet" href="../ui/theme.css">
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
@@ -300,9 +301,8 @@
 
   <aside id="tv-wrap" aria-label="Settings preview">
     <details class="preview-panel" open>
-      <summary>Live preview</summary>
+      <summary><span>Live preview</span><span id="tv-caption" class="preview-caption"></span></summary>
       <div class="preview-body">
-        <div id="tv-caption" class="preview-caption"></div>
         <div class="screen" id="screen"></div>
         <label class="tv-ghost"><input type="checkbox" id="tv-ghost" checked> Show hidden items in preview</label>
       </div>

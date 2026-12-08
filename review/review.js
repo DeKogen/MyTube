@@ -98,6 +98,7 @@ function createRow(entry) {
   }
   row.sampleKey = /^[a-f0-9]{64}$/.test(entry.sampleKey || '') ? entry.sampleKey : '';
   row.hasImage = !!(row.sampleKey || mytubeThumbnailKey(entry.thumbnail, entry.id));
+  row.preview.hidden = !row.hasImage && entry.type === 'feed';
   cover(row);
   row.toggle.addEventListener('click', () => toggleImage(row));
   row.video.addEventListener('click', () => correct(row, 'video'));

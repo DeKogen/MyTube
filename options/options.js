@@ -58,8 +58,11 @@ function renderGroups() {
   if (!nav.children.length) nav.innerHTML = MYTUBE_GROUPS.map(g => `<a href="#g-${g.id}">${esc(g.title)}</a>`).join('');
   root.innerHTML = MYTUBE_GROUPS.map((g) => {
     const items = MYTUBE_REGISTRY.filter((it) => it.group === g.id);
-    const selectors = items.filter(it => it.css || it.style);
-    const details = selectors.length ? `<details class="rule-selectors"><summary>Matching selectors</summary><dl>${selectors.map(it => `<dt>${esc(it.label)}</dt><dd><code>${esc(it.css || it.style)}</code></dd>`).join('')}</dl></details>` : '';
+    const selectors = items.filter(it => it.css || it.style || it.words || it.pattern);
+    const details = selectors.length ? `<details class="rule-selectors"><summary>Matching rules</summary><dl>${selectors.map(it => {
+      const matches = [it.css || it.style, it.words?.join(', '), it.pattern].filter(Boolean);
+      return `<dt>${esc(it.label)}</dt>${matches.map(m => `<dd><code>${esc(m)}</code></dd>`).join('')}`;
+    }).join('')}</dl></details>` : '';
     return `<section id="g-${g.id}" class="card" data-scene="${GROUP_SCENE[g.id] || 'home'}" hidden><h2>${esc(g.title)}</h2>${items.map(renderToggle).join('')}${details}</section>`;
   }).join('');
 }
@@ -72,7 +75,7 @@ function renderToggle(it) {
   const on = !!S.toggles[it.id];
   const dim = it.requires && !it.requires.every((id) => S.toggles[id]);
   return `<label class="toggle${dim ? ' dim' : ''}" data-row="${it.id}">${switchHtml(`data-toggle="${it.id}"`, on)}
-    <span class="text"><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}${it.words ? `<small>Matches badges with ${esc(it.words.join(', '))}.</small>` : ''}${it.pattern ? `<small>Badge match <code>${esc(it.pattern)}</code></small>` : ''}</span></label>`;
+    <span class="text"><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</span></label>`;
 }
 
 // ---------- preview wiring ----------
@@ -81,7 +84,7 @@ function setScene(name) {
   if (name === currentScene) return;
   currentScene = name;
   MYTUBE_PREVIEW.show(name);
-  $('tv-caption').textContent = { home: 'Home feed', watch: 'Watch page', comments: 'Comments', quality: 'Quality simulator', recs: 'Sample feed · select a video for its score', sb: 'SponsorBlock' }[name] || '';
+  $('tv-caption').textContent = { home: 'Home feed', watch: 'Watch page', comments: 'Comments', quality: 'Quality simulator', recs: 'Sample scores', sb: 'SponsorBlock' }[name] || '';
 }
 
 function showSection(moveFocus = false) {
@@ -141,10 +144,13 @@ function bindPreview() {
     panel.querySelector('summary').focus();
     panel.scrollIntoView({block:'start'});
   });
-  $('groups').addEventListener('mouseover', (e) => {
+  function peekRow(e) {
     const row = e.target.closest('[data-row]');
-    if (row) MYTUBE_PREVIEW.peek(row.dataset.row);
-  });
+    MYTUBE_PREVIEW.peek(row?.dataset.row);
+  }
+  $('groups').addEventListener('mouseover', peekRow);
+  $('groups').addEventListener('focusin', peekRow);
+  $('groups').addEventListener('focusout', () => MYTUBE_PREVIEW.peek(null));
   $('groups').addEventListener('mouseleave', () => MYTUBE_PREVIEW.peek(null));
   let ghost = true;
   try { ghost = localStorage.getItem('mytube-preview-ghost') !== '0'; } catch (e) { /* storage unavailable */ }

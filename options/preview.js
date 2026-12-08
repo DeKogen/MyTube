@@ -45,7 +45,7 @@ const MYTUBE_PREVIEW = (() => {
   }
 
   function card(o) {
-    const thumb = h('div', 'yt-thumb', null, [
+    const thumb = h('div', 'yt-thumb frame frame-' + o.frame, null, [
       o.dur ? h('span', 'yt-dur', o.dur) : null,
       o.badge ? h('span', 'yt-tbadge ' + (o.badgeCls || ''), o.badge) : null,
       o.progress ? h('span', 'yt-prog', null, [h('i', null, null, null, { style: `width:${o.progress}%` })]) : null,
@@ -69,16 +69,17 @@ const MYTUBE_PREVIEW = (() => {
   // ---------- scenes ----------
   function sceneHome() {
     const grid = t('home-feed', 'div', 'yt-grid', null, [
-      card({ title: 'Building a home NAS from old parts', ch: 'TechCraft', dur: '45:12', nbadge: 'New' }),
-      card({ title: 'Live: Q&A with subscribers', ch: 'Studio', badge: 'LIVE', badgeCls: 'live', meta: '1.2K watching', t: 'live-items' }),
-      card({ title: 'Premiere: the big reveal', ch: 'Channel', badge: 'Premiere', meta: 'Scheduled for tomorrow', t: 'upcoming' }),
-      card({ title: 'Members-only stream recap', ch: 'Club', dur: '20:01', meta: 'Members only', t: 'members-only' }),
-      card({ title: 'Mix – chill beats', ch: 'YouTube', badge: 'Mix', meta: 'Updated today', t: 'mixes' }),
-      card({ title: 'Stream recording: night session', ch: 'Studio', dur: '3:12:08', meta: 'Streamed 2 days ago', t: 'stream-vods' }),
-      card({ title: 'Quick tip #42', ch: 'Shorts', badge: 'SHORTS', short: true, t: 'shorts-items' }),
+      card({ frame: 'server', title: 'Building a home NAS from old parts', ch: 'TechCraft', dur: '45:12', nbadge: 'New' }),
+      card({ frame: 'arches', title: 'Rome: how aqueducts actually worked', ch: 'History Lab', dur: '28:40', progress: 95 }),
+      card({ frame: 'tape', title: 'Restoring a reel-to-reel recorder', ch: 'Tape Room', dur: '17:36' }),
+      card({ frame: 'studio', title: 'Live: Q&A with subscribers', ch: 'Studio', badge: 'LIVE', badgeCls: 'live', meta: '1.2K watching', t: 'live-items' }),
+      card({ frame: 'cinema', title: 'Premiere: the big reveal', ch: 'Channel', badge: 'Premiere', meta: 'Scheduled for tomorrow', t: 'upcoming' }),
+      card({ frame: 'synth', title: 'Members-only stream recap', ch: 'Club', dur: '20:01', meta: 'Members only', t: 'members-only' }),
+      card({ frame: 'vinyl', title: 'Mix – chill beats', ch: 'YouTube', badge: 'Mix', meta: 'Updated today', t: 'mixes' }),
+      card({ frame: 'forest', title: 'Stream recording: night session', ch: 'Studio', dur: '3:12:08', meta: 'Streamed 2 days ago', t: 'stream-vods' }),
+      card({ frame: 'climb', title: 'Quick tip #42', ch: 'Shorts', badge: 'SHORTS', short: true, t: 'shorts-items' }),
       t('ads-ui', 'div', 'yt-card yt-ad', null, [h('div', 'yt-thumb ad', 'Ad'), h('div', 'yt-ctext', null, [h('div', 'yt-ctitle', 'Sponsored: Best VPN 2026'), h('div', 'yt-cmeta', 'Sponsored')])]),
       t('feed-posts', 'div', 'yt-card yt-post', null, [h('div', 'yt-ctitle', 'Community post'), h('div', 'yt-cmeta', '“Which video next? Vote below.”')]),
-      card({ title: 'Rome: how aqueducts actually worked', ch: 'History Lab', dur: '28:40', progress: 95 }),
     ]);
     const shelves = t('feed-shelves', 'div', 'yt-shelves', null, [
       t('shorts-shelf', 'div', 'yt-shelf', null, [h('b', null, 'Shorts'), h('div', 'yt-shelf-row', null, [1, 2, 3, 4, 5].map(() => h('div', 'yt-short')))]),
@@ -95,7 +96,7 @@ const MYTUBE_PREVIEW = (() => {
       head(),
       h('div', 'yt-body', null, [guide(), main]),
       h('div', 'yt-notes', null, [
-        t('whole-rows', 'span', 'yt-note', 'space between groups of rows'),
+        t('whole-rows', 'span', 'yt-note', 'whole rows'),
         t('replay-frames', 'span', 'yt-note', 'video frame thumbnails'),
         t('home-redirect', 'span', 'yt-note', 'youtube.com → /feed/subscriptions'),
         t('shorts-redirect', 'span', 'yt-note', '/shorts/ID → /watch?v=ID'),
@@ -107,7 +108,7 @@ const MYTUBE_PREVIEW = (() => {
     const player = h('div', 'yt-playerwrap', null, [
       t('cinematics', 'div', 'yt-cine'),
       h('div', 'yt-player', null, [
-        h('div', 'yt-video', null, [
+        h('div', 'yt-video frame frame-server', null, [
           t('watermark', 'span', 'yt-wm', 'CH'),
           t('cards', 'span', 'yt-icard', 'i'),
           t('paid-overlay', 'span', 'yt-paid', 'Includes paid promotion'),
@@ -143,11 +144,11 @@ const MYTUBE_PREVIEW = (() => {
     const secondary = t('secondary', 'div', 'yt-secondary', null, [
       t('live-chat', 'div', 'yt-chat', null, [h('b', null, 'Live chat'), h('div', 'yt-chat-line', 'user1: hi'), h('div', 'yt-chat-line', 'user2: 🔥🔥'), h('div', 'yt-chat-line', 'user3: first')]),
       t('related', 'div', 'yt-related', null, [
-        ['Rust async explained properly', 'Code Hours', '1:02:33'],
-        ['Top 10 FAILS 💀', 'Viral Hub', '1:45'],
-        ['Rome: aqueducts', 'History Lab', '28:40'],
-        ['Night session (stream)', 'Studio', '3:12:08'],
-      ].map(([a, b, d]) => h('div', 'yt-compact', null, [h('div', 'yt-thumb', null, [h('span', 'yt-dur', d)]), h('div', 'yt-ctext', null, [h('div', 'yt-ctitle', a), h('div', 'yt-cmeta', b)])]))),
+        ['Repairing a vintage synth', 'Bench Notes', '1:02:33', 'synth'],
+        ['Top 10 FAILS 💀', 'Viral Hub', '1:45', 'climb'],
+        ['Rome: aqueducts', 'History Lab', '28:40', 'arches'],
+        ['Night session (stream)', 'Studio', '3:12:08', 'tape'],
+      ].map(([a, b, d, frame]) => h('div', 'yt-compact', null, [h('div', 'yt-thumb frame frame-' + frame, null, [h('span', 'yt-dur', d)]), h('div', 'yt-ctext', null, [h('div', 'yt-ctitle', a), h('div', 'yt-cmeta', b)])]))),
       t('ads-ui', 'div', 'yt-companion', 'Ad · Companion banner'),
     ]);
     return h('div', 'yt', null, [
@@ -225,7 +226,7 @@ const MYTUBE_PREVIEW = (() => {
     const root = h('div', 'yt yt-q', null, [
       head(),
       h('div', 'yt-body', null, [h('div', 'yt-primary', null, [
-        h('div', 'yt-player sim', null, [h('div', 'yt-video', null, [h('span', 'yt-qbadge', '1080p'), h('span', 'yt-qrule', 'rule')]), h('div', 'yt-ctrls', null, [h('span', null, '▶'), h('span', 'yt-bar', null, [h('i')]), h('span', null, '⚙'), h('span', null, '⛶')])]),
+        h('div', 'yt-player sim', null, [h('div', 'yt-video frame frame-server', null, [h('span', 'yt-qbadge', '1080p'), h('span', 'yt-qrule', 'rule')]), h('div', 'yt-ctrls', null, [h('span', null, '▶'), h('span', 'yt-bar', null, [h('i')]), h('span', null, '⚙'), h('span', null, '⛶')])]),
         h('div', 'yt-vtitle', 'Building a home NAS from old parts'),
       ])]),
       h('div', 'yt-sim', null, [
@@ -262,16 +263,16 @@ const MYTUBE_PREVIEW = (() => {
 
   // ---------- recommendations sample ----------
   const SAMPLE = [
-    { title: 'Building a home NAS from old parts', channelName: 'TechCraft', channelKey: '@techcraft', duration: 2712, views: 120000, ageDays: 3 },
-    { title: 'SHOCKING!!! YOU WON\'T BELIEVE THIS 😱😱', channelName: 'Drama Daily', channelKey: '@dramadaily', duration: 481, views: 2100000, ageDays: 1 },
-    { title: 'Rust async explained properly', channelName: 'Code Hours', channelKey: '@codehours', duration: 3753, views: 34000, ageDays: 14 },
-    { title: 'Valorant ranked gameplay clip', channelName: 'Round Clips', channelKey: '@roundclips', duration: 38, views: 1200, ageDays: 2 },
-    { title: 'The producer walks out | Podcast clip', channelName: 'On the Air', channelKey: '@ontheair', duration: 43, views: 48000, ageDays: 4 },
-    { title: 'Top 10 FAILS 💀 (not clickbait)', channelName: 'Viral Hub', channelKey: '@viralhub', duration: 105, views: 5000000, ageDays: 0.25 },
-    { title: 'Rome: how aqueducts actually worked', channelName: 'History Lab', channelKey: '@historylab', duration: 1720, views: 410000, ageDays: 400, watchedPct: 95, vote: 'want' },
-    { title: 'Live: chatting with subscribers', channelName: 'Studio', channelKey: '@studio', duration: null, views: 1200, ageDays: 0, live: true },
-    { title: 'I QUIT. here\'s why.', channelName: 'Vlog', channelKey: '@vlog', duration: 720, views: 800000, ageDays: 2 },
-    { title: 'Reaction to the new trailer', channelName: 'React Bros', channelKey: '@reactbros', duration: 950, views: 60000, ageDays: 5 },
+    { frame: 'server', title: 'Building a home NAS from old parts', channelName: 'TechCraft', channelKey: '@techcraft', duration: 2712, views: 120000, ageDays: 3 },
+    { frame: 'cinema', title: 'SHOCKING!!! YOU WON\'T BELIEVE THIS 😱😱', channelName: 'Drama Daily', channelKey: '@dramadaily', duration: 481, views: 2100000, ageDays: 1 },
+    { frame: 'synth', title: 'Repairing a vintage synthesizer', channelName: 'Bench Notes', channelKey: '@benchnotes', duration: 3753, views: 34000, ageDays: 14 },
+    { frame: 'game', title: 'Valorant ranked gameplay clip', channelName: 'Round Clips', channelKey: '@roundclips', duration: 38, views: 1200, ageDays: 2 },
+    { frame: 'studio', title: 'The producer walks out | Podcast clip', channelName: 'On the Air', channelKey: '@ontheair', duration: 43, views: 48000, ageDays: 4 },
+    { frame: 'climb', title: 'Top 10 FAILS 💀 (not clickbait)', channelName: 'Viral Hub', channelKey: '@viralhub', duration: 105, views: 5000000, ageDays: 0.25 },
+    { frame: 'arches', title: 'Rome: how aqueducts actually worked', channelName: 'History Lab', channelKey: '@historylab', duration: 1720, views: 410000, ageDays: 400, watchedPct: 95, vote: 'want' },
+    { frame: 'tape', title: 'Live: chatting with subscribers', channelName: 'Studio', channelKey: '@studio', duration: null, views: 1200, ageDays: 0, live: true },
+    { frame: 'forest', title: 'I QUIT. here\'s why.', channelName: 'Vlog', channelKey: '@vlog', duration: 720, views: 800000, ageDays: 2 },
+    { frame: 'vinyl', title: 'Reaction to the new trailer', channelName: 'React Bros', channelKey: '@reactbros', duration: 950, views: 60000, ageDays: 5 },
   ];
   function sceneRecs() {
     return h('div', 'sample-list');
@@ -294,6 +295,7 @@ const MYTUBE_PREVIEW = (() => {
       const scoreLabel = score > 0 ? '+' + score : String(score);
       const item = h('details', 'sample' + (state === 'hide' ? ' is-hidden' : ''), null, [
         h('summary', '', null, [
+          h('span', 'sample-thumb frame frame-' + c.frame, null, null, {'aria-hidden':'true'}),
           h('strong', '', c.title), h('span', 'sample-channel', c.channelName),
           h('span', 'sample-state', state === 'hide' ? 'Hidden' : state === 'dim' ? 'Dimmed' : 'Shown'),
         ]),
@@ -317,7 +319,7 @@ const MYTUBE_PREVIEW = (() => {
       head(),
       h('div', 'yt-body', null, [h('div', 'yt-primary', null, [
         h('div', 'yt-player', null, [
-          h('div', 'yt-video', null, [h('div', 'yt-toast', null, [h('span', null, 'Skipped: sponsor'), h('b', null, 'Undo')])]),
+          h('div', 'yt-video frame frame-server', null, [h('div', 'yt-toast', null, [h('span', null, 'Skipped: sponsor'), h('b', null, 'Undo')])]),
           h('div', 'yt-ctrls', null, [h('span', null, '▶'), h('span', 'yt-bar sb', null, [h('i'), h('span', 'yt-segs')]), h('span', 'yt-time', '3:21 / 45:12')]),
         ]),
         h('div', 'yt-legend'),

@@ -102,9 +102,13 @@ const MYTUBE_WHOLE_ROWS = (() => {
     }
     if (!footers.length) return;
     const footer = Math.ceil(Math.max(...footers));
-    // Growing titles or fonts may need another fit. Remember the tallest
-    // ordinary footer at this size so wrapping cannot oscillate the columns.
-    if (fitTarget === contents && key === fitKey && footer <= fitFooter + 2) return;
+    const wasFitted = fitTarget?.hasAttribute('data-mytube-grid-fit');
+    if (fitTarget === contents && key === fitKey) {
+      // When returning to native width, establish its footer height once.
+      // A title that wraps only at the fitted width must not cause a loop.
+      if (!fitFooter) { fitFooter = footer; return; }
+      if (wasFitted ? footer <= fitFooter + 2 : Math.abs(footer - fitFooter) <= 2) return;
+    }
     clearFit();
     fitTarget = contents;
     fitKey = key;
@@ -114,6 +118,9 @@ const MYTUBE_WHOLE_ROWS = (() => {
       contents.style.setProperty('--mytube-grid-columns', fit.columns);
       contents.style.setProperty('--mytube-grid-inset', fit.inset + 'px');
       contents.setAttribute('data-mytube-grid-fit', '');
+    } else if (wasFitted) {
+      fitFooter = 0;
+      schedule();
     }
   }
 

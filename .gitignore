@@ -4,3 +4,5 @@ __pycache__/
 .DS_Store
 Thumbs.db
 tools/com.mytube.pull.json
+/update-status.json
+/update-status.txt

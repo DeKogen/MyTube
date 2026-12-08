@@ -19,13 +19,14 @@ if (-not $ExtensionId) {
 }
 
 $manifest = Join-Path $PSScriptRoot 'com.mytube.pull.json'
-@{
+$hostManifest = @{
   name = 'com.mytube.pull'
   description = 'MyTube updates and ChatGPT recommendations'
   path = (Join-Path $PSScriptRoot 'host.cmd')
   type = 'stdio'
   allowed_origins = @("chrome-extension://$ExtensionId/")
-} | ConvertTo-Json | Set-Content -Path $manifest -Encoding ASCII
+}
+[IO.File]::WriteAllText($manifest, ($hostManifest | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 
 foreach ($vendor in 'Google\Chrome', 'Chromium', 'Vivaldi') {
   $key = "HKCU:\Software\$vendor\NativeMessagingHosts\com.mytube.pull"
@@ -36,6 +37,10 @@ Write-Host "Native host registered for extension id $ExtensionId"
 Write-Host "If the options page shows a different id, rerun with -ExtensionId <id>."
 
 if ($AutoPull) {
+  if (!(Test-Path -LiteralPath (Join-Path $repo '.git'))) {
+    Write-Host 'Automatic Git updates require a Git checkout. Update this installation with a release ZIP.'
+    return
+  }
   $vbs = Join-Path $PSScriptRoot 'pull.vbs'
   $user = "$env:USERDOMAIN\$env:USERNAME"
   $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$vbs`""

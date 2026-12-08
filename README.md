@@ -4,18 +4,18 @@ Personal YouTube extension for Vivaldi (any Chromium): hides the noise down to c
 
 ## Install
 
-1. Open `vivaldi://extensions`.
-2. Enable Developer mode.
-3. Load unpacked → the `MyTube` folder.
-4. Reload open YouTube tabs.
+1. Download the MyTube ZIP from [the latest release](https://github.com/DeKogen/MyTube/releases/latest) and extract the `MyTube` folder to a permanent location. A Git clone also works.
+2. Open `vivaldi://extensions` and enable **Developer mode**.
+3. Choose **Load unpacked** and select the folder containing `manifest.json`.
+4. Refresh open YouTube tabs.
 
-After editing files: Reload on the extension card, then reload the YouTube tab.
+To update a ZIP installation, extract the new release over the same folder, click **Reload** on the extension card, then refresh YouTube. Keeping the same folder preserves the unpacked extension ID and its local settings. Git installations support **Check for updates**.
 
 **Grayscale** is on by default for the YouTube interface, thumbnails and video playback, including fullscreen. Switch it off in the MyTube popup or under **Options → General** to restore color. MyTube registers your choice with the browser so new videos open in the selected mode even after clearing YouTube site data.
 
 ## Sync between machines
 
-On the other machine clone the repo over HTTPS, load it unpacked, then run once:
+For Git updates, clone the repo over HTTPS and load it unpacked. To enable the native helper for ChatGPT on either type of installation, run this once from the extension folder on Windows:
 
 ```
 powershell -ExecutionPolicy Bypass -File tools\install.ps1
@@ -84,7 +84,7 @@ Text keys support `contains`, `!contains` and `~` (regex).
 
 **Video frame thumbnails** is enabled by default under **Options → Home and feeds**. On Home, MyTube picks a detailed frame near the most replayed moment, or near the middle if the replay graph is missing. Hover over a timeline frame to see its time. When the timeline is too small for your card and display, MyTube looks for a higher-resolution automatic video still. A new card can briefly show a static placeholder. If a suitable frame is slow or unavailable, the original cover appears and stays steady while you look at it. MyTube keeps recent frames on this device for the next visit. Frame selection uses no playback or ChatGPT. If a saved visual rule is checking an image, **Show thumbnail** reveals it.
 
-**Show whole rows on Home** is enabled by default under **Options → Home and feeds**. MyTube fits groups of complete rows to your window, including titles and controls, and leaves room between groups so you can stop with a clear lower edge. The spaces scroll with the cards. Wheel, trackpad and keyboard use the browser’s normal scrolling.
+**Show whole rows on Home** is enabled by default under **Options → Home and feeds**. On a supported grid, MyTube adjusts the thumbnail size and column count to fit complete rows, including titles and controls. Small gaps can move a thin strip of the following row below the window. Tall cards and expanded details scroll naturally. Wheel, trackpad and keyboard keep the browser’s normal scrolling.
 
 **Focused** is the default Home filter. It uses repeated negative feedback, interests and viewing patterns to make hiding decisions. **Fewer short excerpts and edits** filters identifiable excerpts up to two minutes long across topics, including movie scenes, podcast clips and gameplay highlights from unfamiliar channels. It also picks up labeled fan edits with few views. Set **⋯ → Format → Short excerpts** on a card to teach that preference across channels, or use **Want** to keep an individual exception. **Balanced** uses your regular scores and thresholds. Both modes are available directly in the toolbar popup.
 

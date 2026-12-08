@@ -12,10 +12,15 @@ try {
   $message = [Text.UTF8Encoding]::new($false, $true).GetString($bytes) | ConvertFrom-Json
   if ($message.action -ceq 'pull') {
     $repo = Split-Path -Parent $PSScriptRoot
-    # Git progress on stderr is normal; keep the existing update reply format.
-    $ErrorActionPreference = 'Continue'
-    $output = (& git -C $repo pull --ff-only 2>&1 | Out-String).Trim()
-    $code = $LASTEXITCODE
+    if (Test-Path -LiteralPath (Join-Path $repo '.git')) {
+      # Git progress on stderr is normal; keep the existing update reply format.
+      $ErrorActionPreference = 'Continue'
+      $output = (& git -C $repo pull --ff-only 2>&1 | Out-String).Trim()
+      $code = $LASTEXITCODE
+    } else {
+      $output = 'Download the latest MyTube release, extract it over this folder and reload the extension.'
+      $code = 1
+    }
     $version = (Get-Content -LiteralPath (Join-Path $repo 'manifest.json') -Raw | ConvertFrom-Json).version
     $reply = @{code=$code; output=$output; version=$version}
   } elseif ($message.action -cin @('ai-profiles','ai-status','ai-login','ai-logout','ai-assess','ai-visual')) {

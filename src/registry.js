@@ -34,7 +34,10 @@ const MYTUBE_REGISTRY = [
     hint: 'Use a sharp video frame on Home. Prefer the most replayed moment, or the middle if the graph is missing.' },
   { id: 'whole-rows', group: 'home', def: true, action: 'wholeRows',
     label: 'Show whole rows on Home',
-    hint: 'Leave room between groups of complete rows for a natural stopping point.' },
+    hint: 'Fit rows to the window and keep the space between videos compact.',
+    style: `ytd-browse[page-subtype="home"] ytd-rich-grid-renderer{--ytd-rich-grid-row-margin:clamp(10px,1.3vh,16px)!important}
+ytd-rich-grid-renderer > #contents[data-mytube-grid-fit]{box-sizing:border-box;padding-inline:var(--mytube-grid-inset)!important}
+ytd-rich-grid-renderer > #contents[data-mytube-grid-fit] > ytd-rich-item-renderer{--ytd-rich-grid-items-per-row:var(--mytube-grid-columns)!important}` },
   { id: 'home-redirect', group: 'home', def: false, action: 'redirectHome',
     label: 'Open Subscriptions instead of Home',
     hint: 'youtube.com goes straight to the subscriptions feed. Off by default: Home is the scored discovery feed.' },

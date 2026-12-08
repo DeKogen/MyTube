@@ -1,5 +1,26 @@
-// Make room between groups of complete rows in the Home grid. All spacing is
-// part of the document. Scrolling and stopping need no JavaScript.
+// Fit the native flex grid to whole rows without listening for scroll events.
+function mytubeHomeGridFit(width, columns, itemMargin, footer, gutter, available) {
+  if (columns < 2 || available <= footer || width <= 0) return null;
+  for (const count of [columns, columns + 1, columns - 1]) {
+    if (count < 2) continue;
+    const natural = width / count - itemMargin;
+    if (count > columns && natural < 275) continue;
+    const pitch = natural * 9 / 16 + footer + gutter;
+    const fullRows = Math.floor((available + gutter) / pitch);
+    if (fullRows && available + gutter - fullRows * pitch <= 32) {
+      return count === columns ? null : {columns:count, inset:0};
+    }
+    const target = ((available + gutter) / (fullRows + 1) - footer - gutter) * 16 / 9;
+    // Keep thumbnails readable. Large changes of scale or huge side gutters
+    // would defeat the purpose of fitting one additional row.
+    const inset = Math.ceil((natural - target) * count / 2);
+    if (target >= 220 && target >= natural * .86 && inset >= 0 && inset <= 150) {
+      return {columns:count, inset};
+    }
+  }
+  return null;
+}
+
 function mytubeGroupGaps(rows, viewportHeight, headerHeight) {
   const gaps = new Map(), available = viewportHeight - headerHeight;
   if (!rows.length || available <= 0) return gaps;
@@ -16,8 +37,10 @@ function mytubeGroupGaps(rows, viewportHeight, headerHeight) {
       // An expanded editor or tall card should flow across the viewport.
       limit = bottom;
     } else if (i && bottom > limit + 1) {
-      // Give a small wheel movement room on either side of the stop.
-      const extra = Math.max(0, Math.ceil(limit + 40 - top));
+      // Move only a thin preview out of sight. A substantial part of a row
+      // stays in the scroll flow instead of leaving a card-sized blank strip.
+      const overlap = Math.ceil(limit - top);
+      const extra = overlap <= 52 ? Math.max(0, overlap + 4) : 0;
       if (extra) for (const el of row.cards) gaps.set(el, extra);
       limit = top + capacity;
     }
@@ -35,6 +58,64 @@ const MYTUBE_WHOLE_ROWS = (() => {
   let enabled = false, navigating = false, grid = null, frame = 0;
   let pages, changes, sizes;
   const boxes = new Map(), spaced = new Map(), observed = new Set();
+  let fitTarget = null, fitKey = '', fitFooter = 0;
+
+  function clearFit() {
+    if (fitTarget) {
+      fitTarget.removeAttribute('data-mytube-grid-fit');
+      fitTarget.style.removeProperty('--mytube-grid-columns');
+      fitTarget.style.removeProperty('--mytube-grid-inset');
+    }
+    fitTarget = null;
+    fitKey = '';
+    fitFooter = 0;
+  }
+
+  function fitGrid(cards, viewportHeight, header) {
+    const contents = grid.querySelector(':scope > #contents');
+    const columns = Number.parseInt(getComputedStyle(grid).getPropertyValue('--ytd-rich-grid-items-per-row'), 10);
+    if (!contents || !(columns >= 2) || getComputedStyle(contents).flexWrap !== 'wrap') { clearFit(); return; }
+    const first = cards.find(c => c.el.parentElement === contents && c.el.matches('ytd-rich-item-renderer'));
+    if (!first) { clearFit(); return; }
+    const style = getComputedStyle(first.el);
+    const itemMargin = parseFloat(style.marginLeft) + parseFloat(style.marginRight);
+    const gutter = parseFloat(style.marginBottom) || 0;
+    const available = Math.round(viewportHeight - Math.max(header, first.top) - 6);
+    const key = [contents.clientWidth, columns, available, itemMargin, gutter, !!first.el.querySelector('.mytube-bar')].join('/');
+    if (fitTarget?.hasAttribute('data-mytube-grid-fit') && (fitTarget !== contents || key !== fitKey)) {
+      // Re-measure native columns after a breakpoint before fitting the new size.
+      clearFit();
+      schedule();
+      return;
+    }
+    const footers = [];
+    for (const {el} of cards.slice(0, columns * 3)) {
+      if (el.parentElement !== contents || el.querySelector('.mytube-why, .mytube-visual-info, details[open]')) continue;
+      const thumb = el.querySelector('a#thumbnail, yt-thumbnail-view-model, ytd-thumbnail, a[href*="watch"]:has(img)');
+      const rect = thumb?.getBoundingClientRect();
+      if (!rect || !rect.width || Math.abs(rect.height / rect.width - 9 / 16) > .05) continue;
+      const body = thumb.closest('yt-lockup-view-model, ytd-rich-grid-media') || el;
+      const ai = el.querySelector(':scope > .mytube-ai');
+      const bottom = Math.max(body.getBoundingClientRect().bottom, ai?.getBoundingClientRect().bottom || -Infinity);
+      const footer = bottom - rect.bottom;
+      if (footer > 15 && footer < 190) footers.push(footer);
+    }
+    if (!footers.length) return;
+    const footer = Math.ceil(Math.max(...footers));
+    // Growing titles or fonts may need another fit. Remember the tallest
+    // ordinary footer at this size so wrapping cannot oscillate the columns.
+    if (fitTarget === contents && key === fitKey && footer <= fitFooter + 2) return;
+    clearFit();
+    fitTarget = contents;
+    fitKey = key;
+    fitFooter = footer;
+    const fit = mytubeHomeGridFit(contents.clientWidth, columns, itemMargin, footer, gutter, available);
+    if (fit) {
+      contents.style.setProperty('--mytube-grid-columns', fit.columns);
+      contents.style.setProperty('--mytube-grid-inset', fit.inset + 'px');
+      contents.setAttribute('data-mytube-grid-fit', '');
+    }
+  }
 
   function apply(gaps) {
     let changed = false;
@@ -105,6 +186,7 @@ const MYTUBE_WHOLE_ROWS = (() => {
     }
 
     cards.sort((a, b) => a.top - b.top);
+    fitGrid(cards, viewportHeight, header);
     const rows = [];
     for (const card of cards) {
       let row = rows.at(-1);
@@ -146,6 +228,7 @@ const MYTUBE_WHOLE_ROWS = (() => {
     changes?.disconnect();
     observed.clear();
     boxes.clear();
+    clearFit();
     apply(new Map());
     grid = next;
     if (!grid) return;

@@ -121,6 +121,14 @@ html[data-umbra="on"] :is(.mytube-bar,.mytube-why,.mytube-visual-info,.mytube-ai
 .mytube-why [hidden]{display:none!important}
 .mytube-visual-info,.mytube-ai:not(:empty){background:var(--mt-surface);color:var(--mt-fg);border-radius:6px;padding:4px 6px}
 .mytube-visual-info button,.mytube-ai button,.mytube-ai summary{color:var(--mt-accent)}
+.mytube-bar:has(> .mytube-ai){grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr) 26px minmax(28px,.7fr)}
+.mytube-bar > .mytube-ai:not(:empty){margin:0;padding:0;min-width:0;background:transparent}
+.mytube-bar > .mytube-ai > button,.mytube-bar > .mytube-ai summary{box-sizing:border-box;display:grid;place-items:center;min-height:28px;width:100%;margin:0;padding:2px;border:0;border-radius:6px;cursor:pointer;color:var(--mt-fg);background:var(--mt-control);font:inherit}
+.mytube-bar > .mytube-ai summary{list-style:none}
+.mytube-bar > .mytube-ai summary:focus-visible{outline:2px solid var(--mt-accent);outline-offset:2px}
+.mytube-bar > .mytube-ai:has(details[open]){grid-column:1/-1;background:var(--mt-surface);padding:4px 6px}
+.mytube-bar:has(> .mytube-ai details[open]){grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr) 26px}
+ytd-browse[page-subtype="home"] ytd-rich-item-renderer:has(> .mytube-ai, > .mytube-visual-info) > #content{height:auto!important}
 .mytube-visual-info[data-review]{display:grid;gap:4px;padding:7px 9px;border-inline-start:2px solid var(--mt-line)}
 .mytube-visual-info .rule{color:var(--mt-muted);font-size:11px}
 .mytube-visual-info .actions{display:flex;align-items:center;flex-wrap:wrap;gap:2px 5px}
@@ -1212,7 +1220,7 @@ html:has(:fullscreen) :is(#mytube-review-tools,#mytube-feedback-notice),html:ful
     }
     const decision = profile.decisions?.[c.id];
     const picking = skipPicker?.card === card && skipPicker.id === c.id;
-    for (const button of bar.querySelectorAll('button')) {
+    for (const button of bar.querySelectorAll(':scope > button[data-vote]')) {
       const kind = button.dataset.vote;
       button.disabled = !historyReady;
       const active = kind === 'more' ? picking : kind === 'less' ? decision?.why?.includes(MYTUBE_LESS_SIMILAR) :
@@ -1818,21 +1826,24 @@ html:has(:fullscreen) :is(#mytube-review-tools,#mytube-feedback-notice),html:ful
   }
 
   function renderAi(card, hit, entry, watchManual, useTranscript = false) {
-    let row = card.querySelector(':scope > .mytube-ai');
+    let row = card.querySelector(':scope > .mytube-ai, .mytube-bar > .mytube-ai');
     if (!hit.ai || !hit.c.title) { if (row) row.remove(); return; }
-    if (row && row.dataset.id === hit.c.id && row.mytubeEntry === entry && row.mytubeUseTranscript === useTranscript) return;
+    const bar = !watchManual && location.pathname === '/' && card.querySelector('.mytube-bar');
+    const parent = bar || card;
+    if (row?.parentElement === parent && row.dataset.id === hit.c.id && row.mytubeEntry === entry && row.mytubeUseTranscript === useTranscript) return;
     if (!row) {
       row = document.createElement('div');
       row.className = 'mytube-ai';
-      card.appendChild(row);
     }
+    if (row.parentElement !== parent) parent.appendChild(row);
     row.dataset.id = hit.c.id;
     row.mytubeEntry = entry;
     row.mytubeUseTranscript = useTranscript;
     if (entry?.ok) {
       const details = document.createElement('details');
       const summary = document.createElement('summary');
-      summary.textContent = 'AI · ' + aiLabels[entry.verdict];
+      summary.textContent = 'AI · ' + (bar && entry.verdict === 'watch' ? 'Watch' : aiLabels[entry.verdict]);
+      if (bar) { summary.title = 'AI assessment · ' + aiLabels[entry.verdict]; summary.setAttribute('aria-label', summary.title); }
       summary.addEventListener('click', (event) => event.stopPropagation());
       const reason = document.createElement('p');
       reason.textContent = entry.reason + ' (' + aiSources[entry.source] + ')';
@@ -1843,7 +1854,9 @@ html:has(:fullscreen) :is(#mytube-review-tools,#mytube-feedback-notice),html:ful
     const button = document.createElement('button');
     button.type = 'button';
     button.disabled = !!entry?.pending || (['limit', 'rate'].includes(entry?.code) && entry.retryAt > Date.now());
-    button.textContent = useTranscript ? 'Use open transcript' : entry?.pending ? 'Assessing…' : entry?.error ? 'Retry assessment' : 'Assess with AI';
+    const label = useTranscript ? 'Use open transcript' : entry?.pending ? 'Assessing…' : entry?.error ? 'Retry assessment' : 'Assess with AI';
+    button.textContent = bar && !entry?.error ? (entry?.pending ? 'AI…' : 'AI') : label;
+    if (bar) { button.title = label; button.setAttribute('aria-label', label); }
     button.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1860,7 +1873,16 @@ html:has(:fullscreen) :is(#mytube-review-tools,#mytube-feedback-notice),html:ful
       const error = document.createElement('p');
       const when = entry.retryAt ? new Date(entry.retryAt).toLocaleString('en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
       error.textContent = entry.error + (when ? ' Next automatic attempt at ' + when + '.' : '');
-      row.appendChild(error);
+      if (bar) {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = ['limit', 'rate'].includes(entry.code) ? 'AI paused' : 'AI info';
+        summary.title = 'AI assessment unavailable';
+        summary.setAttribute('aria-label', summary.title);
+        summary.addEventListener('click', event => event.stopPropagation());
+        details.append(summary, error, button);
+        row.replaceChildren(details);
+      } else row.appendChild(error);
     }
   }
 

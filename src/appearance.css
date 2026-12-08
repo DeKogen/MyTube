@@ -1,0 +1,33 @@
+/* This sheet belongs to the browser. It survives YouTube replacing the head,
+   player or thumbnail, and the site's own storage can be empty or disabled. */
+html:not([data-mytube-appearance="color"], [data-umbra="filter"]),
+html:not([data-mytube-appearance="color"]) :is(:fullscreen, :modal, :popover-open),
+html:not([data-mytube-appearance="color"]) :is(:fullscreen, :modal, :popover-open)::backdrop,
+html:not([data-mytube-appearance="color"])::view-transition {
+  filter: grayscale(1) !important;
+}
+
+/* A newly promoted video surface can be composited separately from its page. */
+:where(html:not([data-mytube-appearance="color"], [data-umbra="filter"]) video) {
+  filter: grayscale(1);
+}
+
+/* Umbra uses the root filter for inversion. Desaturate its rendered output. */
+html[data-umbra="filter"]:not([data-mytube-appearance="color"])::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+  backdrop-filter: grayscale(1);
+}
+
+/* During the first installation or update a tab can open before the browser
+   has registered a mode. Let settings resolve before showing that first frame.
+   The guard expires even if the extension is interrupted. */
+@keyframes mytube-await-appearance {
+  from, to { opacity: 0; }
+}
+html:not([data-mytube-appearance]) {
+  animation: mytube-await-appearance 1s linear !important;
+}

@@ -1,11 +1,43 @@
 // Shared settings helpers: defaults, merge, load, save.
 // Used by content.js, options, popup and background (via importScripts).
 
-const MYTUBE_SETTINGS_VERSION = 13;
+const MYTUBE_SETTINGS_VERSION = 15;
+const MYTUBE_LESS_SIMILAR = 'feedback:less-similar';
 const MYTUBE_OPS = ['<', '<=', '>', '>=', '=', '!='];
+const MYTUBE_AI_PROFILE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+async function mytubeProfilePause(profile) {
+  const key = 'mytubeAiPause:' + profile;
+  const [local, session] = await Promise.all([chrome.storage.local.get(key), chrome.storage.session.get(key)]);
+  // Limits used to live in session storage. Honor either record during upgrades.
+  return [local[key], session[key]].filter(p => ['limit', 'rate'].includes(p?.code) && p.retryAt > Date.now())
+    .sort((a, b) => b.retryAt - a.retryAt)[0] || null;
+}
+
+function mytubeFeedRoute(pathname) {
+  return !/^\/(watch|watch_popup|shorts|live|embed|clip|playlist|feed\/(history|library|playlists|you|downloads))(?:\/|$)/.test(pathname);
+}
+
+// On YouTube SPA navigation, MessageSender.url can still point to the first
+// document while its top-level tab already has the current watch or feed URL.
+function mytubeSenderPage(sender) {
+  const youtube = 'https://www.youtube.com/';
+  if (sender.frameId !== 0 || !sender.url?.startsWith(youtube)) return null;
+  const current = sender.tab?.url || sender.url;
+  return current.startsWith(youtube) ? new URL(current) : null;
+}
 
 function mytubeId() {
   return 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+// Explicit feed choices (including an undo) survive the rolling watch-history
+// window so an old recommendation or a synced device cannot resurrect a dismissal.
+function mytubeTrimHistory(entries) {
+  const limit = 3000;
+  if (entries.length <= limit) return entries;
+  entries.sort((a, b) => (a.at || 0) - (b.at || 0));
+  return entries.filter((h, i) => i >= entries.length - limit || h.vote || h.feedbackAt || h.visualCorrections?.length);
 }
 
 function mytubeDefaults() {
@@ -65,13 +97,16 @@ function mytubeDefaults() {
     },
     recs: {
       enabled: true,
+      filterMode: 'focused',
+      reduceClips: true,
+      ai: { enabled: false, visualEnabled: true, profile: 'default', scenario: '', minutes: 0 },
       hideBelow: -50,
       dimBelow: -15,
       sort: false,
       showScore: false,
-      pages: { home: true, subs: true, search: true, related: true, channel: false, other: false },
+      pages: { home: true, subs: true, search: true, related: false, channel: false, other: false },
       // Discovery: on these pages a card needs a positive score to be shown at all.
-      onlyPositive: { home: true, subs: false, search: false, related: true, channel: false, other: false },
+      onlyPositive: { home: true, subs: false, search: false, related: false, channel: false, other: false },
       hiddenChip: true,
       // Variety on allow-list pages: at most perChannel cards from one channel (0 = no cap),
       // and up to explore % of the feed may be neutral cards from channels not shown yet.
@@ -343,11 +378,22 @@ function mytubeMerge(stored) {
   if (r && typeof r === 'object') {
     const o = out.recs;
     for (const k of ['enabled', 'sort', 'showScore']) if (typeof r[k] === 'boolean') o[k] = r[k];
+    if (r.filterMode === 'balanced' || r.filterMode === 'focused') o.filterMode = r.filterMode;
+    if (typeof r.reduceClips === 'boolean') o.reduceClips = r.reduceClips;
     for (const k of ['hideBelow', 'dimBelow']) if (Number.isFinite(Number(r[k])) && r[k] !== '' && r[k] !== null) o[k] = Number(r[k]);
     if (r.pages && typeof r.pages === 'object') {
       for (const k of Object.keys(o.pages)) if (typeof r.pages[k] === 'boolean') o.pages[k] = r.pages[k];
     }
     if (r.learn && typeof r.learn === 'object' && typeof r.learn.enabled === 'boolean') o.learn.enabled = r.learn.enabled;
+    if (r.ai && typeof r.ai === 'object') {
+      if (typeof r.ai.visualEnabled === 'boolean') o.ai.visualEnabled = r.ai.visualEnabled;
+      if (typeof r.ai.profile === 'string' && MYTUBE_AI_PROFILE.test(r.ai.profile)) {
+        o.ai.profile = r.ai.profile;
+        o.ai.enabled = r.ai.enabled === true;
+      }
+      if (typeof r.ai.scenario === 'string') o.ai.scenario = r.ai.scenario.slice(0, 600);
+      if (Number.isFinite(r.ai.minutes)) o.ai.minutes = Math.max(0, Math.min(1440, Math.round(r.ai.minutes)));
+    }
     if (r.onlyPositive && typeof r.onlyPositive === 'object') {
       for (const k of Object.keys(o.onlyPositive)) if (typeof r.onlyPositive[k] === 'boolean') o.onlyPositive[k] = r.onlyPositive[k];
     }
@@ -408,7 +454,279 @@ function mytubeLoad() {
   });
 }
 
-function mytubeSave(settings) {
-  settings.savedAt = Date.now();   // sync: the newer settings win
-  return chrome.storage.local.set({ settings });
+function mytubeWantsGrayscale(settings) {
+  return settings?.enabled !== false && settings?.toggles?.grayscale !== false;
+}
+
+async function mytubeSave(settings) {
+  // The popup and options compare save times to recognize their own writes.
+  // Two changes in the same millisecond must still have distinct timestamps.
+  settings.savedAt = Math.max(Date.now(), (Number.isSafeInteger(settings.savedAt) ? settings.savedAt : 0) + 1);
+  const grayscale = mytubeWantsGrayscale(settings);
+  await chrome.storage.local.set({ settings });
+  if (globalThis.location?.protocol === 'chrome-extension:' && typeof document !== 'undefined') {
+    const result = await chrome.runtime.sendMessage({ type:'mytube-sync-appearance', grayscale });
+    if (!result?.ok) throw new Error(result?.error || 'Could not save the startup appearance.');
+  }
+}
+
+const MYTUBE_LEGACY_VERDICT_TAGS = { great: ['quality', 'interesting'], worth: ['interesting'], waste: ['empty'], bait: ['bait'] };
+function mytubeWatchTags(h) {
+  if (Array.isArray(h.tags)) return h.tags;
+  return Object.hasOwn(MYTUBE_LEGACY_VERDICT_TAGS, h.verdict) ? MYTUBE_LEGACY_VERDICT_TAGS[h.verdict] : [];
+}
+
+// Namespaced reasons cannot collide with user-defined tag IDs.
+const MYTUBE_SKIP_FORMATS = [
+  { id: 'format:reaction', label: 'Reactions' },
+  { id: 'format:interview', label: 'Interviews' },
+  { id: 'format:podcast', label: 'Podcasts' },
+  { id: 'format:livestream', label: 'Livestreams' },
+  { id: 'format:shorts', label: 'Shorts' },
+  { id: 'format:excerpt', label: 'Short excerpts' },
+  { id: 'format:tutorial', label: 'Tutorials' },
+  { id: 'format:compilation', label: 'Compilations' },
+];
+const MYTUBE_SKIP_PRESENTATION = [
+  { id: 'presentation:sensational-title', label: 'Sensational titles' },
+  { id: 'presentation:thumbnail', label: 'Thumbnails' },
+  { id: 'presentation:clickbait-thumbnail', label: 'Clickbait thumbnails' },
+  { id: 'presentation:disturbing-imagery', label: 'Disturbing imagery' },
+  { id: 'presentation:spoiler', label: 'Spoilers' },
+];
+const MYTUBE_SCOPED_REASONS = new Map([...MYTUBE_SKIP_FORMATS, ...MYTUBE_SKIP_PRESENTATION].map(r => [r.id, r.label]));
+
+function mytubeFeedbackText(text) {
+  if (typeof text !== 'string') return '';
+  return text.replace(/\s+/gu, ' ').trim().slice(0, 160).replace(/[\uD800-\uDBFF]$/u, '').trimEnd();
+}
+
+function mytubeSkipNote(text) {
+  const note = mytubeFeedbackText(text);
+  return note && 'note:' + note;
+}
+
+function mytubeVisualRule(text) {
+  const description = mytubeFeedbackText(text);
+  return description && 'visual:' + description;
+}
+
+// Use the rendition displayed on this card. Cropping and alternate artwork
+// can differ from the default thumbnail for the same video.
+function mytubeThumbnailUrl(value, videoId) {
+  if (typeof value !== 'string' || !value || value.length > 2048 || typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId)) return '';
+  let url;
+  try { url = new URL(value); } catch { return ''; }
+  if (url.origin !== 'https://i.ytimg.com' || url.username || url.password) return '';
+  const path = url.pathname.match(/^\/vi(?:_webp)?\/([\w-]{11})\/[\w-]{1,96}\.(?:jpe?g|webp)$/i);
+  if (!path || path[1] !== videoId) return '';
+  url.hash = '';
+  for (const key of new Set(url.searchParams.keys())) {
+    if (!['sqp', 'rs', 'v'].includes(key)) url.searchParams.delete(key);
+  }
+  return url.href;
+}
+
+function mytubeVisualCorrection(history, id, rule) {
+  const entry = Array.isArray(history) && history.find(h => h?.id === id);
+  return Array.isArray(entry?.visualCorrections) ? entry.visualCorrections.find(c => c?.rule === rule) || null : null;
+}
+
+// A replay frame is identified by its actual JPEG. Only native thumbnail
+// URLs may be passed to fetch or used directly as an image source.
+function mytubeThumbnailKey(value, videoId) {
+  const replay = typeof value === 'string' && /^mytube-frame:([\w-]{11}):[0-9a-f]{64}$/.exec(value);
+  return replay && replay[1] === videoId ? value : mytubeThumbnailUrl(value, videoId);
+}
+
+// Identical instructions share one rule. Prefer a saved reference when
+// available, then the most recent example. Keep the order stable across tabs.
+function mytubeVisualRules(history) {
+  const rules = new Map();
+  for (const entry of Array.isArray(history) ? history : []) {
+    if (entry?.vote !== 'meh' || !Array.isArray(entry.why) || typeof entry.id !== 'string' || !/^[\w-]{11}$/.test(entry.id)) continue;
+    for (const id of entry.why) {
+      if (typeof id !== 'string' || !id.startsWith('visual:')) continue;
+      const text = mytubeFeedbackText(id.slice(7));
+      if (!text) continue;
+      const thumbnail = mytubeThumbnailKey(entry.visualThumbnail, entry.id);
+      const at = Number(entry.feedbackAt || entry.at) || 0;
+      const previous = rules.get(text);
+      if (previous && (previous.thumbnail && !thumbnail || !!previous.thumbnail === !!thumbnail &&
+        (previous.at > at || previous.at === at && previous.videoId <= entry.id))) continue;
+      rules.set(text, { text, videoId: entry.id, thumbnail, at });
+    }
+  }
+  const exceptions = new Map();
+  for (const h of Array.isArray(history) ? history : []) {
+    if (!Array.isArray(h?.visualCorrections) || !/^[\w-]{11}$/.test(h.id)) continue;
+    for (const correction of h.visualCorrections) {
+      if (correction?.mode !== 'similar' || !rules.has(correction.rule)) continue;
+      const example = { videoId: h.id, thumbnail: mytubeThumbnailKey(correction.thumbnail, h.id),
+        note: mytubeFeedbackText(correction.note) };
+      if (/^[0-9a-f]{64}$/.test(correction.sampleKey || '')) example.sampleKey = correction.sampleKey;
+      if (!exceptions.has(correction.rule)) exceptions.set(correction.rule, []);
+      exceptions.get(correction.rule).push(example);
+    }
+  }
+  return [...rules.keys()].sort().map(text => {
+    const { videoId, thumbnail } = rules.get(text);
+    const result = { text, videoId, thumbnail };
+    if (exceptions.has(text)) result.exceptions = exceptions.get(text).sort((a,b) => a.videoId.localeCompare(b.videoId, 'en'));
+    return result;
+  });
+}
+
+function mytubeNormalizedTitle(text) {
+  return text.normalize('NFC').toLowerCase().replace(/\s+/gu, ' ').trim();
+}
+
+function mytubeHiddenTitle(text) {
+  if (typeof text !== 'string') return '';
+  const phrase = mytubeNormalizedTitle(text).slice(0, 80).replace(/[\uD800-\uDBFF]$/u, '').trimEnd();
+  return phrase ? 'hide-title:' + phrase : '';
+}
+
+function mytubeTitleMatcher(phrase) {
+  // Escape metacharacters so “C++” stays literal. Unicode boundaries also
+  // distinguish a whole Russian word from the middle of a longer word.
+  const literal = phrase.replace(/[{}.*+?^$()|[\]\\]/g, '\\$&');
+  return new RegExp('(?<![\\p{L}\\p{M}\\p{N}_])' + literal + '(?![\\p{L}\\p{M}\\p{N}_])', 'u');
+}
+
+// Match explicit format cues. The viewer can also identify a format that the
+// title never mentions. That decision will carry over to identifiable cards.
+const MYTUBE_FORMAT_CUES = [
+  ['format:reaction', /\b(?:reacts|we react) to\b|^(?:(?:my|first(?: time)?) )?reaction(?:$|:| to\b| video\b)|\b(?:trailer|music video) reaction\b|^реакция(?:$|:| на\s)/iu],
+  ['format:interview', /^(?:interview|интервью)(?:$|:)|\binterview with\b|(?:^|[^\p{L}])интервью с\s/iu],
+  ['format:podcast', /^(?:podcast|подкаст)(?:$|:)|(?:^|[^\p{L}])(?:podcast|подкаст)\s*(?:#|ep\.?\s*\d|episode\s*\d|выпуск\s*\d|№)/iu],
+  ['format:livestream', /^(?:livestream|live stream|прямой эфир|стрим)(?:$|:|\s*[#№]|\s+(?:of|from|из)\s)/iu],
+  ['format:tutorial', /\btutorial(?:$|:| for\b)|^(?:how to|как (?:сделать|настроить|собрать))\s|^туториал(?:$|:| по\s)/iu],
+  ['format:compilation', /^compilation(?:$|:| of\b)|^(?:сборник|подборка)(?:$|:|\s)|\b(?:fail|clip|meme|highlight)s? compilation\b/iu],
+];
+
+// A clip is an excerpt of a longer work. The Shorts badge and a short runtime
+// also describe complete videos, so neither identifies an excerpt on its own.
+function mytubeShortFormat(card) {
+  if (!(card.duration > 0 && card.duration <= 120) || card.live || card.upcoming) return '';
+  const title = String(card.title || '').toLowerCase();
+  if (/\b(?:memes?|parody|tutorial|guide|breakdown|analysis|explained|review|how to)\b|(?:^|[^\p{L}])(?:мем(?:ы|чик)?|пароди[яию]|гайд|разбор|туториал|обзор|как (?:сделать|настроить|собрать))(?:$|[^\p{L}])/u.test(title)) return '';
+  const gameplay = /\b(?:gameplay\s+(?:clip|moment|highlight)s?|gam(?:e|ing)\s+clips?|gameplayclip|gamingclips?)\b|(?:отрывок геймплея|игровой момент)/u.test(title);
+  const game = /\b(?:valorant|counter[- ]strike|cs:go|cs2|fortnite|overwatch|apex legends|warzone|dota\s?2|minecraft|gameplay)\b|(?:майнкрафт|геймплей|валорант)/u.test(title);
+  const moment = /\b(?:clips?|clutch|headshot|[1-5]\s*v(?:s\.?)?\s*[1-5]|ace|quadra\s?kill|penta\s?kill)\b|(?:клатч|хедшот|пентакилл)/u.test(title);
+  if (gameplay || (game && moment)) return 'gameplay';
+  const excerpt = /\b(?:(?:movie|episode|tv|podcast|interview|stream|match|official) clips?|(?:deleted|post[- ]credits) scene|excerpt from|scene from|match highlights?)\b|#(?:clips?|movieclip|podcastclips)\b/u;
+  const fragment = /(?<!\p{L})(?:отрывок из|сцена из|(?:отрывок|фрагмент) (?:фильма|сериала|мультфильма|матча|выступления|интервью|подкаста|стрима))(?!\p{L})/u;
+  const sections = title.split(/[|()[\]]|\s[-–—]\s/u);
+  const labeled = sections.some(section => /^(?:clips?|excerpt|отрывок|фрагмент)(?:$| [#№]\d+$| from\s)/u.test(section.trim()));
+  if (excerpt.test(title) || fragment.test(title) || labeled) return 'excerpt';
+  if (/#(?:edit|amv|fancam)\b|\b(?:fan[ -]?edit|fancam|amv|velocity edit)\b|(?:^|[^\p{L}])эдит(?:$|[^\p{L}])/u.test(title)) return 'edit';
+  return '';
+}
+
+function mytubeDetectedSkipReasons(card, baitWords = []) {
+  const title = String(card.title || '').trim();
+  const sections = title.split(/[|()[\]]|\s+[-–—]\s+/u).map(section => section.trim());
+  const reasons = MYTUBE_FORMAT_CUES.filter(([, cue]) => sections.some(s => cue.test(s))).map(([id]) => id);
+  if (card.short) reasons.push('format:shorts');
+  const fragment = mytubeShortFormat(card);
+  if (fragment === 'excerpt' || fragment === 'gameplay') reasons.push('format:excerpt');
+  if (card.live && !reasons.includes('format:livestream')) reasons.push('format:livestream');
+  const lower = title.toLowerCase();
+  if ((card.capsRatio >= 0.65 && title.length >= 15) || card.exclam >= 2 ||
+      baitWords.some(word => word && lower.includes(String(word).toLowerCase()))) reasons.push('presentation:sensational-title');
+  const withSpoilers = lower.replace(/\b(?:no|without) spoilers?\b|\bspoiler[ -]?free\b|без спойлеров/gu, '');
+  if (/\bspoilers?\b|(?:^|[^\p{L}])спойлер(?:ы|ов|ами)?(?:$|[^\p{L}])/u.test(withSpoilers)) reasons.push('presentation:spoiler');
+  return reasons;
+}
+
+// Read old skip/reason pairs without rewriting the user's history.
+function mytubeFixedSkipReason(id) {
+  return id === 'seen' || id === 'notnow' || id === 'repeat';
+}
+
+function mytubeCardDecision(h, now = Date.now()) {
+  let vote = h.vote || '';
+  let why = Array.isArray(h.why) ? h.why.filter(id => typeof id === 'string') : [];
+  let until = 0;
+  if (vote === 'bait') {
+    vote = 'meh';
+    if (!why.includes('bait')) why = [...why, 'bait'];
+  }
+  if (vote === 'meh') {
+    const reasons = why.filter(id => !mytubeFixedSkipReason(id));
+    if (reasons.length) why = reasons;
+    else if (why.includes('seen')) vote = 'seen';
+    else if (why.includes('repeat')) vote = 'repeat';
+    else if (why.includes('notnow')) vote = 'later';
+    else vote = 'hide';
+  }
+  if (vote === 'later' || vote === 'repeat') {
+    const start = Number(h.feedbackAt) || Number(h.at);
+    until = Number.isFinite(h.snoozeUntil) && h.snoozeUntil > 0 ? h.snoozeUntil : start + (vote === 'repeat' ? 7 : 1) * 86400000;
+    if (!(until > now)) { vote = ''; until = 0; }
+  }
+  if (vote !== 'want' && vote !== 'meh') why = [];
+  return { vote, why, until, hide: ['seen', 'later', 'repeat', 'hide', 'meh'].includes(vote) };
+}
+
+function mytubeHiddenFormats(why) {
+  const ids = new Set(why);
+  return MYTUBE_SKIP_FORMATS.filter(f => ids.has(f.id) && ids.has('strict:' + f.id)).map(f => f.id);
+}
+
+function mytubeRecentPreferences(history, recs, now = new Date(), videoId = '', similarSkipId = '') {
+  const clean = (s, limit) => typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, limit) : '';
+  const cutoff = now.getTime() - 30 * 86400000;
+  const recent = (Array.isArray(history) ? history : [])
+    .filter(h => h && h.id !== videoId && h.at >= cutoff && h.at <= now.getTime())
+    .sort((a, b) => b.at - a.at);
+  const watched = recent.filter(h => Number.isFinite(h.watched) && h.watched >= 60);
+  const minutes = watched.slice(0, 15).map(h => Math.max(1, Math.round(Math.min(h.watched, h.duration > 0 ? h.duration : h.watched) / 60)))
+    .sort((a, b) => a - b);
+  const middle = Math.floor(minutes.length / 2);
+  const typicalMinutes = minutes.length < 3 ? null : Math.round((minutes[middle] + minutes[(minutes.length - 1) >> 1]) / 2);
+  const likedExamples = [], dislikedExamples = [], skippedExamples = [], finished = [], skipPreferences = [];
+  let matchedExample;
+  const preferencesSeen = new Set();
+  for (const h of recent) {
+    if (!h.title) continue;
+    const decision = mytubeCardDecision(h, now.getTime());
+    const watchTags = mytubeWatchTags(h);
+    const rated = (recs.tags || []).filter(t => watchTags.includes(t.id));
+    const reasons = (recs.cardTags || []).filter(t => decision.why.includes(t.id));
+    const scoped = decision.why.filter(id => MYTUBE_SCOPED_REASONS.has(id));
+    const rawNote = decision.why.find(id => id.startsWith('note:'));
+    const note = rawNote ? mytubeSkipNote(rawNote.slice(5)).slice(5) : '';
+    if (decision.vote === 'meh' && (scoped.length || note) && skipPreferences.length < 6 &&
+        (h.feedbackAt || h.at) >= cutoff) {
+      const labels = [...new Set([...scoped.map(id => MYTUBE_SCOPED_REASONS.get(id)),
+        ...reasons.map(t => clean(t.label, 60))])].slice(0, 10);
+      const entry = note ? { reasons: labels, note } : { reasons: labels };
+      const key = JSON.stringify(entry);
+      if (!preferencesSeen.has(key)) { skipPreferences.push(entry); preferencesSeen.add(key); }
+    }
+    const weight = rated.reduce((n, t) => n + (Number(t.weight) || 0), 0);
+    const tags = (weight ? rated : reasons).slice(0, 3).map(t => clean(t.label, 60));
+    const recentVote = (h.feedbackAt || h.at) >= cutoff;
+    const fewer = recentVote && decision.vote === 'meh' && decision.why.includes(MYTUBE_LESS_SIMILAR);
+    const skipped = recentVote && decision.vote === 'hide';
+    if (!weight && fewer) tags.unshift('Asked for fewer similar videos');
+    if (!weight && decision.vote === 'want') tags.unshift('Marked want to watch');
+    if (!weight && decision.vote === 'love') tags.unshift('Requested more from this channel');
+    if (!weight && skipped) tags.unshift('Skipped in the feed');
+    const example = { title: clean(h.title, 120), tags: tags.slice(0, 3) };
+    const topicDislike = decision.vote === 'meh' && reasons.some(t => t.words && t.weight < 0);
+    const sign = weight || (['want', 'love'].includes(decision.vote) ? 1 : topicDislike || fewer ? -1 : 0);
+    if (h.id === similarSkipId && (sign < 0 || (!sign && skipped))) matchedExample = example;
+    else if (sign > 0 && likedExamples.length < 3) likedExamples.push(example);
+    else if (sign < 0 && dislikedExamples.length < 3) dislikedExamples.push(example);
+    else if (!sign && skipped && skippedExamples.length < 3) skippedExamples.push(example);
+    else if (!sign && !decision.hide && !rated.length && !scoped.length && !note && !reasons.some(t => t.weight < 0) && h.duration >= 60 && h.watched / h.duration >= 0.8 && finished.length < 3)
+      finished.push({ ...example, tags: ['Watched at least 80%'] });
+    if (likedExamples.length === 3 && dislikedExamples.length === 3 && skipPreferences.length === 6 && (!similarSkipId || matchedExample)) break;
+  }
+  const negative = matchedExample ? [matchedExample, ...dislikedExamples, ...skippedExamples] : dislikedExamples.concat(skippedExamples);
+  return { likedExamples: likedExamples.concat(finished).slice(0, 3), dislikedExamples: negative.slice(0, 3),
+    skipPreferences, typicalMinutes, recentWatchCount: watched.length };
 }

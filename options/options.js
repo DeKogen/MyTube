@@ -42,7 +42,7 @@ function save(immediate) {
   if (typeof MYTUBE_PREVIEW !== 'undefined') MYTUBE_PREVIEW.update(S);
   const doSave = async () => {
     await mytubeSave(S);
-    $('saved').textContent = 'Saved ' + new Date().toLocaleTimeString();
+    $('saved').textContent = 'Saved';
   };
   if (immediate) return doSave();
   saveTimer = setTimeout(doSave, 300);
@@ -55,10 +55,12 @@ const GROUP_SCENE = { home: 'home', shorts: 'home', thumbs: 'home', promo: 'home
 function renderGroups() {
   const nav = $('nav-groups');
   const root = $('groups');
-  nav.innerHTML = MYTUBE_GROUPS.map((g, i) => `<a href="#g-${g.id}" data-ch="${String(i + 1).padStart(2, '0')}">${esc(g.title)}</a>`).join('');
+  if (!nav.children.length) nav.innerHTML = MYTUBE_GROUPS.map(g => `<a href="#g-${g.id}">${esc(g.title)}</a>`).join('');
   root.innerHTML = MYTUBE_GROUPS.map((g) => {
     const items = MYTUBE_REGISTRY.filter((it) => it.group === g.id);
-    return `<section id="g-${g.id}" class="card" data-scene="${GROUP_SCENE[g.id] || 'home'}"><h2>${esc(g.title)}</h2>${items.map(renderToggle).join('')}</section>`;
+    const selectors = items.filter(it => it.css || it.style);
+    const details = selectors.length ? `<details class="rule-selectors"><summary>Matching selectors</summary><dl>${selectors.map(it => `<dt>${esc(it.label)}</dt><dd><code>${esc(it.css || it.style)}</code></dd>`).join('')}</dl></details>` : '';
+    return `<section id="g-${g.id}" class="card" data-scene="${GROUP_SCENE[g.id] || 'home'}" hidden><h2>${esc(g.title)}</h2>${items.map(renderToggle).join('')}${details}</section>`;
   }).join('');
 }
 
@@ -70,7 +72,7 @@ function renderToggle(it) {
   const on = !!S.toggles[it.id];
   const dim = it.requires && !it.requires.every((id) => S.toggles[id]);
   return `<label class="toggle${dim ? ' dim' : ''}" data-row="${it.id}">${switchHtml(`data-toggle="${it.id}"`, on)}
-    <span class="text"><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}${it.words ? `<small>Matches badges: ${esc(it.words.join(', '))}</small>` : ''}${it.pattern ? `<small>Badge regex: ${esc(it.pattern)}</small>` : ''}${it.css ? `<code>${esc(it.css)}</code>` : ''}${it.style ? `<code>${esc(it.style)}</code>` : ''}${it.action ? '<small>Behaviour (not CSS)</small>' : ''}</span></label>`;
+    <span class="text"><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}${it.words ? `<small>Matches badges with ${esc(it.words.join(', '))}.</small>` : ''}${it.pattern ? `<small>Badge match <code>${esc(it.pattern)}</code></small>` : ''}</span></label>`;
 }
 
 // ---------- preview wiring ----------
@@ -79,30 +81,65 @@ function setScene(name) {
   if (name === currentScene) return;
   currentScene = name;
   MYTUBE_PREVIEW.show(name);
-  $('tv-caption').textContent = { home: 'Home feed', watch: 'Watch page', comments: 'Comments', quality: 'Quality simulator', recs: 'Sample cards, scored', sb: 'SponsorBlock' }[name] || 'Preview';
-  for (const s of document.querySelectorAll('section.card')) s.classList.toggle('active', s.dataset.scene === name);
+  $('tv-caption').textContent = { home: 'Home feed', watch: 'Watch page', comments: 'Comments', quality: 'Quality simulator', recs: 'Sample feed · select a video for its score', sb: 'SponsorBlock' }[name] || '';
+}
+
+function showSection(moveFocus = false) {
+  const target = $(location.hash.slice(1));
+  const section = target?.closest('section.card') || $('recs');
+  const panel = section.id === 'recs' ? target?.closest('.rec-panel') || $('rec-filter') : null;
+  if (panel?.id === 'rec-ai' && !aiProfilesLoaded) refreshAiProfiles();
+  for (const el of document.querySelectorAll('section.card')) el.hidden = el !== section;
+  for (const el of document.querySelectorAll('.rec-panel')) el.hidden = el !== panel;
+  for (const a of document.querySelectorAll('#nav-links a, .subnav a')) {
+    const id = a.closest('.subnav') && panel && panel.id !== 'rec-filter' ? panel.id : section.id;
+    if (a.hash.slice(1) === id && (!a.closest('.subnav') || panel)) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  }
+  const active = document.querySelector('#nav-links a[aria-current]');
+  $('section-context').textContent = active.closest('.nav-group').querySelector('h2').textContent;
+  $('page-title').textContent = active.textContent;
+  $('section-picker').value = section.id;
+  const hasPreview = !['sync','dataset','io'].includes(section.id);
+  $('tv-wrap').hidden = !hasPreview;
+  $('mobile-preview').hidden = !hasPreview;
+  document.body.dataset.routed = '';
+  setScene(section.dataset.scene);
+  if (target && target !== section && target !== panel && section.contains(target)) {
+    for (let d = target.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    target.scrollIntoView({block:'center'});
+    if (moveFocus) target.focus({preventScroll:true});
+  } else if (moveFocus) {
+    window.scrollTo(0,0);
+    if (!document.activeElement?.closest('#nav-links, .section-select, .subnav')) $('page-title').focus({preventScroll:true});
+  }
 }
 
 function bindPreview() {
   MYTUBE_PREVIEW.init($('screen'), S);
-  const sections = [...document.querySelectorAll('section.card[data-scene]')];
-  const visible = new Map();
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) visible.set(e.target, e.isIntersecting ? e.intersectionRatio : 0);
-    let best = null;
-    let bestR = 0;
-    for (const s of sections) {
-      const r = visible.get(s) || 0;
-      if (r > bestR) { best = s; bestR = r; }
-    }
-    if (best) setScene(best.dataset.scene);
-  }, { threshold: [0, .1, .25, .5, .75, 1], rootMargin: '-10% 0px -40% 0px' });
-  sections.forEach((s) => io.observe(s));
-  document.addEventListener('click', (e) => {
-    const a = e.target.closest('#nav a[href^="#"]');
-    if (!a) return;
-    const target = document.querySelector(a.getAttribute('href'));
-    if (target && target.dataset.scene) setScene(target.dataset.scene);
+  for (const group of document.querySelectorAll('.nav-group')) {
+    const options = document.createElement('optgroup');
+    options.label = group.querySelector('h2').textContent;
+    for (const a of group.querySelectorAll('a')) options.append(new Option(a.textContent, a.hash.slice(1)));
+    $('section-picker').append(options);
+  }
+  function navigate(hash) {
+    if (location.hash !== hash) history.pushState(null, '', hash);
+    showSection(true);
+  }
+  document.addEventListener('click', e => {
+    const link = e.target.closest('#nav-links a, .subnav a');
+    if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    navigate(link.hash);
+  });
+  $('section-picker').addEventListener('change', e => navigate('#' + e.target.value));
+  window.addEventListener('hashchange', () => showSection(true));
+  $('mobile-preview').addEventListener('click', () => {
+    const panel = $('tv-wrap').querySelector('details');
+    panel.open = true;
+    panel.querySelector('summary').focus();
+    panel.scrollIntoView({block:'start'});
   });
   $('groups').addEventListener('mouseover', (e) => {
     const row = e.target.closest('[data-row]');
@@ -117,7 +154,7 @@ function bindPreview() {
     MYTUBE_PREVIEW.setGhost(e.target.checked);
     try { localStorage.setItem('mytube-preview-ghost', e.target.checked ? '1' : '0'); } catch (err) { /* ignore */ }
   });
-  setScene('home');
+  showSection();
 }
 
 // ---------- custom elements ----------
@@ -213,12 +250,15 @@ function defaultCondValue(k) {
 // ---------- recommendations ----------
 const RKEYS = MYTUBE_RECS_KEYS;
 const RKEY_BY = Object.fromEntries(RKEYS.map((k) => [k.k, k]));
-const PAGE_LABELS = { home: 'Home', subs: 'Subscriptions', search: 'Search', related: 'Next to the player', channel: 'Channel pages', other: 'Other pages' };
+const PAGE_LABELS = { home: 'Home', subs: 'Subscriptions', search: 'Search', channel: 'Channel pages', other: 'Other pages' };
 let HISTORY = [];
 
 function renderRecsStatic() {
   const r = S.recs;
   $('r-enabled').checked = r.enabled;
+  for (const mode of document.querySelectorAll('input[name="filterMode"]')) mode.checked = mode.value === r.filterMode;
+  $('r-reduce-clips').checked = r.reduceClips;
+  updateClipControl();
   $('r-hide').value = r.hideBelow;
   $('r-perch').value = r.perChannel;
   $('r-explore').value = r.explore;
@@ -226,9 +266,14 @@ function renderRecsStatic() {
   $('r-sort').checked = r.sort;
   $('r-score').checked = r.showScore;
   $('r-learn').checked = r.learn.enabled;
-  $('r-pages').innerHTML = '<div class="pages">' + Object.keys(r.pages).map((p) =>
+  $('r-ai-enabled').checked = r.ai.enabled;
+  $('r-ai-visual').checked = r.ai.visualEnabled;
+  $('r-ai-scenario').value = r.ai.scenario;
+  $('r-ai-minutes').value = r.ai.minutes;
+  renderAiProfiles(r.ai.profile);
+  $('r-pages').innerHTML = '<div class="pages">' + Object.keys(PAGE_LABELS).map((p) =>
     `<label class="toggle">${switchHtml(`data-page="${p}"`, r.pages[p])}<span class="text">${esc(PAGE_LABELS[p] || p)}</span></label>`).join('') + '</div>';
-  $('r-only').innerHTML = '<div class="pages">' + Object.keys(r.onlyPositive).map((p) =>
+  $('r-only').innerHTML = '<div class="pages">' + Object.keys(PAGE_LABELS).map((p) =>
     `<label class="toggle">${switchHtml(`data-only="${p}"`, r.onlyPositive[p])}<span class="text">${esc(PAGE_LABELS[p] || p)}</span></label>`).join('') + '</div>';
   $('r-chip').checked = r.hiddenChip;
   $('r-feedback').checked = r.feedback;
@@ -267,7 +312,7 @@ function renderTags() {
   renderTagList($('r-cardtags'), S.recs.cardTags);
 }
 function renderTagList(el, list) {
-  el.innerHTML = list.map((t, i) => `<div class="tag-item" data-i="${i}">
+  el.innerHTML = list.map((t, i) => el.id === 'r-cardtags' && t.weight <= 0 && mytubeFixedSkipReason(t.id) ? '' : `<div class="tag-item" data-i="${i}">
       <input data-f="label" value="${esc(t.label)}" placeholder="Label">
       <select data-f="weight">${WEIGHTS.map((w) => `<option value="${w}"${w === t.weight ? ' selected' : ''}>${w > 0 ? '+' + w : w}</option>`).join('')}</select>
       <label class="inline-check"><input type="checkbox" data-f="words"${t.words ? ' checked' : ''}> words</label>
@@ -293,6 +338,20 @@ function renderChannels() {
 
 function renderProfile() {
   const p = MYTUBE_RECS.buildProfile(HISTORY, S.recs.tags, S.recs.cardTags);
+  const hidden = MYTUBE_SKIP_FORMATS.filter(format => p.hiddenFormats?.[format.id]);
+  const rules = [
+    ...hidden.map(({ id, label }) => ({ kind: 'format', id, label })),
+    ...Object.keys(p.hiddenTitles || {}).sort().map(id => ({ kind: 'title', id, label: '“' + id.slice(11) + '”' })),
+    ...mytubeVisualRules(HISTORY).map(({ text }) => ({ kind: 'visual', id: mytubeVisualRule(text), label: 'Thumbnail · ' + text })),
+  ];
+  $('r-format-rules').hidden = !rules.length;
+  const ruleList = $('r-hidden-formats');
+  const signature = JSON.stringify(rules.map(rule => rule.id));
+  if (ruleList.dataset.rules !== signature) {
+    ruleList.dataset.rules = signature;
+    ruleList.innerHTML = rules.map(({ kind, id, label }) =>
+      `<div class="inline"><span>${esc(label)}</span><button type="button" data-${kind}="${esc(id)}" aria-label="Allow ${esc(label)} again">Allow again</button></div>`).join('');
+  }
   MYTUBE_PREVIEW.update(S, p);
   const chans = Object.values(p.channels).sort((a, b) => b.affinity - a.affinity || b.n - a.n);
   const terms = Object.entries(p.terms).sort((a, b) => b[1].w - a[1].w).slice(0, 30);
@@ -458,7 +517,165 @@ function loadHistoryForProfile() {
   });
 }
 
+// The helper lists registrations on this computer without making model requests.
+let aiProfiles = [], aiProfilesLoaded = false, profileListRequest = 0;
+let pauseRequest = 0, pauseTimer = 0;
+async function showAiPause(profile) {
+  const index = ++pauseRequest;
+  clearTimeout(pauseTimer);
+  const row = $('r-ai-limit');
+  if (row.dataset.profile !== profile) row.hidden = true;
+  const pause = await mytubeProfilePause(profile);
+  if (index !== pauseRequest) return;
+  row.dataset.profile = profile;
+  const remaining = Number(pause?.retryAt) - Date.now();
+  row.hidden = !(remaining > 0);
+  if (row.hidden) return;
+  const until = new Intl.DateTimeFormat('en', {dateStyle:'medium', timeStyle:'short'}).format(pause.retryAt);
+  row.textContent = (pause.code === 'rate' ? 'ChatGPT is rate-limiting requests for ' : 'MyTube usage limit reached for ') + profile + '. Next eligible retry: ' + until + '.';
+  pauseTimer = setTimeout(() => showAiPause(profile), Math.min(remaining + 1, 2147483647));
+}
+
+function renderAiProfiles(selected) {
+  const picker = $('r-ai-profile');
+  const names = [...new Set([selected, ...aiProfiles])];
+  picker.replaceChildren(...names.map(name => new Option(name, name)));
+  picker.value = selected;
+  showAiPause(selected);
+}
+
+async function refreshAiProfiles() {
+  const request = ++profileListRequest;
+  aiProfilesLoaded = true;
+  try {
+    const result = await chrome.runtime.sendMessage({type:'mytube-ai-profiles'});
+    if (!result?.ok || !Array.isArray(result.profiles)) throw new Error();
+    if (request !== profileListRequest) return;
+    aiProfiles = result.profiles.filter(name => typeof name === 'string' && MYTUBE_AI_PROFILE.test(name));
+    renderAiProfiles(S.recs.ai.profile);
+  } catch {
+    if (request === profileListRequest) {
+      aiProfilesLoaded = false;
+      if (!$('r-ai-message').textContent) $('r-ai-message').textContent = 'Could not load saved accounts. Check the local MyTube helper.';
+    }
+  }
+}
+
+function bindAi() {
+  const profile = $('r-ai-profile');
+  const status = $('r-ai-message');
+  const addForm = $('r-ai-add-form');
+  const newName = $('r-ai-new-name');
+  const controls = [profile, newName, ...['add','connect','cancel','login','status','logout'].map(id => $('r-ai-' + id))];
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const storedProfile = area === 'local' && changes.settings?.newValue?.recs?.ai?.profile;
+    if (storedProfile && MYTUBE_AI_PROFILE.test(storedProfile) && S.recs.ai.profile !== storedProfile) {
+      S.recs.ai.profile = storedProfile;
+      renderAiProfiles(storedProfile);
+      status.textContent = '';
+    }
+    const name = S.recs.ai.profile;
+    if (['session','local'].includes(area) && changes['mytubeAiPause:' + name]) showAiPause(name);
+  });
+  function showAdd(open) {
+    addForm.hidden = !open;
+    $('r-ai-add').setAttribute('aria-expanded', String(open));
+    if (open) {
+      let n = 2;
+      while (aiProfiles.includes('account-' + n) || S.recs.ai.profile === 'account-' + n) n++;
+      newName.value = 'account-' + n;
+      newName.focus();
+      newName.select();
+    } else $('r-ai-add').focus();
+  }
+  $('r-ai-add').addEventListener('click', () => showAdd(addForm.hidden));
+  $('r-ai-cancel').addEventListener('click', () => showAdd(false));
+  addForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const name = newName.value.trim();
+    if (!MYTUBE_AI_PROFILE.test(name)) return;
+    if (aiProfiles.includes(name) || name === S.recs.ai.profile) {
+      status.textContent = 'That name is already in the account picker. Choose another name.';
+      newName.focus();
+      return;
+    }
+    act('login', name);
+  });
+  profile.addEventListener('change', () => {
+    const name = profile.value;
+    profile.value = S.recs.ai.profile;
+    act('status', name);
+  });
+  $('r-ai-enabled').addEventListener('change', (e) => {
+    S.recs.ai.enabled = e.target.checked;
+    save(true);
+  });
+  $('r-ai-visual').addEventListener('change', e => {
+    S.recs.ai.visualEnabled = e.target.checked;
+    save(true);
+  });
+  $('r-ai-scenario').addEventListener('input', (e) => { S.recs.ai.scenario = e.target.value; save(); });
+  $('r-ai-minutes').addEventListener('change', (e) => {
+    const minutes = Math.max(0, Math.min(1440, Math.round(e.target.valueAsNumber || 0)));
+    e.target.value = minutes;
+    S.recs.ai.minutes = minutes;
+    save(true);
+  });
+  for (const action of ['login','status','logout']) {
+    $('r-ai-' + action).addEventListener('click', () => act(action, S.recs.ai.profile));
+  }
+  async function act(action, name) {
+    if (profile.disabled) return;
+    const switching = name !== S.recs.ai.profile;
+    status.textContent = action === 'login' ? 'Complete sign-in in your browser…' : action === 'logout' ? 'Signing out of ' + name + '…' : 'Checking ' + name + '…';
+    const locked = action === 'logout' ? [...controls, $('r-ai-enabled'), $('r-ai-visual')] : controls;
+    for (const control of locked) control.disabled = true;
+    try {
+      if (action === 'logout' && (S.recs.ai.enabled || S.recs.ai.visualEnabled)) {
+        S.recs.ai.enabled = false;
+        S.recs.ai.visualEnabled = false;
+        $('r-ai-enabled').checked = false;
+        $('r-ai-visual').checked = false;
+        await save(true);
+      }
+      let result = await chrome.runtime.sendMessage({ type: 'mytube-ai-' + action, profile: name });
+      if (switching && action === 'status' && ['auth','expired'].includes(result?.code)) {
+        status.textContent = 'Complete sign-in to ' + name + ' in your browser…';
+        result = await chrome.runtime.sendMessage({type:'mytube-ai-login', profile:name});
+      }
+      if (action === 'logout' && result?.code === 'revocation') await refreshAiProfiles();
+      if (!result || !result.ok) throw new Error(result && result.error || 'The local MyTube helper did not respond.');
+      if (switching) {
+        S.recs.ai.profile = name;
+        await save(true);
+      }
+      if (action === 'login' && !addForm.hidden) showAdd(false);
+      renderAiProfiles(S.recs.ai.profile);
+      status.textContent = action === 'logout' ? 'Signed out of ' + name + '.' : 'Signed in to ' + name + (result.email ? ' (' + result.email + ')' : '') + '.';
+      if (action !== 'status') await refreshAiProfiles();
+    } catch (err) {
+      status.textContent = (err.message || 'Connection failed.') + (switching ? ' Active account: ' + S.recs.ai.profile + '.' : '');
+    } finally {
+      for (const control of locked) control.disabled = false;
+      if (action === 'login' && addForm.hidden && switching) profile.focus();
+    }
+  }
+}
+
+function updateClipControl() {
+  const focused = S.recs.filterMode === 'focused';
+  $('r-reduce-clips').disabled = !focused;
+  $('r-reduce-clips').closest('label').classList.toggle('dim', !focused);
+  $('r-clips-hint').textContent = focused ? 'Filter short scenes, podcast excerpts, gameplay highlights and low-view fan edits from unfamiliar channels.' : 'Select Focused to apply this filter on Home.';
+}
+
 function bindRecs() {
+  $('filter-mode').addEventListener('change', e => {
+    S.recs.filterMode = e.target.value;
+    updateClipControl();
+    save(true);
+  });
+  $('r-reduce-clips').addEventListener('change', e => { S.recs.reduceClips = e.target.checked; save(true); });
   const r = () => S.recs;
   $('r-enabled').addEventListener('change', (e) => { r().enabled = e.target.checked; save(); });
   $('r-sort').addEventListener('change', (e) => { r().sort = e.target.checked; save(); });
@@ -571,6 +788,20 @@ function bindRecs() {
   });
 
   // history
+  $('r-hidden-formats').addEventListener('click', async event => {
+    const button = event.target.closest('button[data-format], button[data-title], button[data-visual]');
+    if (!button) return;
+    const rule = button.dataset.format || button.dataset.title || button.dataset.visual;
+    button.disabled = true;
+    const status = $('r-format-status');
+    try {
+      const result = await chrome.runtime.sendMessage({ type: 'remove-preview-rule', rule });
+      if (!result?.ok) throw new Error();
+      status.textContent = 'Preview rule removed.';
+    } catch {
+      status.textContent = 'Could not remove the rule. Try again.';
+    } finally { button.disabled = false; }
+  });
   $('r-hist-export').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(HISTORY, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -589,8 +820,9 @@ function bindRecs() {
     }
     delete b.dataset.armed;
     b.textContent = 'Clear history';
+    const result = await chrome.runtime.sendMessage({ type: 'history-clear' });
+    if (!result?.ok) return;
     HISTORY = [];
-    await chrome.storage.local.set({ history: [] });
     renderProfile();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -616,11 +848,16 @@ function bindTagList(ids, getList) {
   $(ids.list).addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
-    const i = +btn.closest('.tag-item').dataset.i;
+    const row = btn.closest('.tag-item');
+    const i = Number(row.dataset.i);
     const tags = getList();
     if (btn.dataset.act === 'del') tags.splice(i, 1);
-    else if (btn.dataset.act === 'up' && i > 0) [tags[i - 1], tags[i]] = [tags[i], tags[i - 1]];
-    else if (btn.dataset.act === 'down' && i < tags.length - 1) [tags[i + 1], tags[i]] = [tags[i], tags[i + 1]];
+    else {
+      const neighbor = btn.dataset.act === 'up' ? row.previousElementSibling : row.nextElementSibling;
+      if (!neighbor) return;
+      const j = Number(neighbor.dataset.i);
+      [tags[i], tags[j]] = [tags[j], tags[i]];
+    }
     save();
     renderTags();
   });
@@ -628,7 +865,7 @@ function bindTagList(ids, getList) {
     const label = $(ids.label).value.trim();
     if (!label) return;
     let id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'tag';
-    while (getList().some((t) => t.id === id)) id += '2';
+    while (getList().some((t) => t.id === id) || (ids.list === 'r-cardtags' && mytubeFixedSkipReason(id))) id += '2';
     getList().push({ id, label: label.slice(0, 32), weight: Number($(ids.weight).value), words: $(ids.words).checked });
     $(ids.label).value = '';
     save();
@@ -697,6 +934,7 @@ function bindSync() {
     if (changes.settings && changes.settings.newValue && changes.settings.newValue.savedAt !== S.savedAt) {
       S = mytubeMerge(changes.settings.newValue);
       renderAll();
+      MYTUBE_PREVIEW.update(S);
       renderSyncState();
     }
   });
@@ -718,6 +956,8 @@ function renderQualityStatic() {
 // ---------- render all ----------
 function renderAll() {
   $('enabled').checked = S.enabled;
+  $('grayscale').checked = S.toggles.grayscale;
+  $('grayscale').disabled = !S.enabled;
   renderGroups();
   renderCustom();
   renderQualityStatic();
@@ -726,11 +966,17 @@ function renderAll() {
   renderRecsRules();
   renderChannels();
   renderSponsorBlock();
+  if (document.body.hasAttribute('data-routed')) showSection();
 }
 
 // ---------- events ----------
 function bind() {
-  $('enabled').addEventListener('change', (e) => { S.enabled = e.target.checked; save(); });
+  $('enabled').addEventListener('change', (e) => {
+    S.enabled = e.target.checked;
+    $('grayscale').disabled = !S.enabled;
+    save(true);
+  });
+  $('grayscale').addEventListener('change', (e) => { S.toggles.grayscale = e.target.checked; save(true); });
 
   $('groups').addEventListener('change', (e) => {
     const id = e.target.dataset.toggle;
@@ -738,6 +984,8 @@ function bind() {
     S.toggles[id] = e.target.checked;
     save();
     renderGroups(); // refresh dependent toggles
+    showSection();
+    $('groups').querySelector(`[data-toggle="${id}"]`)?.focus({preventScroll:true});
   });
 
   // custom elements
@@ -857,7 +1105,11 @@ function bind() {
     try {
       const obj = JSON.parse(await file.text());
       if (!obj || typeof obj !== 'object' || !obj.toggles) throw new Error('Not a MyTube settings file.');
-      S = mytubeMerge(obj);
+      const imported = mytubeMerge(obj);
+      imported.recs.ai.enabled = S.recs.ai.enabled;
+      imported.recs.ai.visualEnabled = S.recs.ai.visualEnabled;
+      imported.recs.ai.profile = S.recs.ai.profile;
+      S = imported;
       await save(true);
       renderAll();
       ioMsg('Imported.', true);
@@ -892,6 +1144,7 @@ async function init() {
   renderAll();
   bind();
   bindRecs();
+  bindAi();
   bindSponsorBlock();
   bindUpdates();
   bindDataset();

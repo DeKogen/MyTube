@@ -2,28 +2,30 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>MyTube options</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MyTube settings</title>
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
-  <nav id="nav">
+  <nav id="nav" aria-label="Settings sections">
     <div class="brand"><img src="../icons/48.png" alt=""><span>MyTube</span><em id="nav-version"></em></div>
-    <a href="#general" data-ch="00">General</a>
-    <div id="nav-groups"></div>
-    <a href="#custom" data-ch="09">Custom elements</a>
-    <a href="#quality" data-ch="10">Quality</a>
-    <a href="#recs" data-ch="11">Recommendations</a>
-    <a href="#sb" data-ch="12">SponsorBlock</a>
-    <a href="#dataset" data-ch="13">Dataset</a>
-    <a href="#io" data-ch="14">Export / import</a>
-    <a href="#sync" data-ch="15">Sync</a>
-    <div class="saved" id="saved"></div>
+    <div class="section-select"><label for="section-picker">Settings section</label><select id="section-picker"></select></div>
+    <div id="nav-links">
+      <div class="nav-group"><h2>Preferences</h2>
+        <a href="#recs">Recommendations</a><a href="#general">General</a>
+      </div>
+      <div class="nav-group"><h2>YouTube layout</h2><div id="nav-groups"></div><a href="#custom">Custom elements</a></div>
+      <div class="nav-group"><h2>Playback</h2><a href="#quality">Video quality</a><a href="#sb">SponsorBlock</a></div>
+      <div class="nav-group"><h2>Data</h2><a href="#dataset">Activity log</a><a href="#io">Export &amp; import</a><a href="#sync">Sync</a></div>
+    </div>
   </nav>
 
   <main id="main">
+    <header class="page-head"><span class="context" id="section-context">Settings</span><h1 id="page-title" tabindex="-1">Recommendations</h1><span id="saved" role="status"></span><button type="button" id="mobile-preview">View preview</button></header>
     <section id="general" class="card" data-scene="home">
       <h2>General</h2>
-      <label class="toggle"><span class="switch"><input type="checkbox" id="enabled"><i></i></span><span class="text"><b>Extension enabled</b><small>Switch off to see YouTube as is for a while.</small></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="enabled"><i></i></span><span class="text"><b>Extension enabled</b><small>Pause all MyTube changes.</small></span></label>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="grayscale"><i></i></span><span class="text"><b>Grayscale</b><small>Show YouTube in black and white, including videos.</small></span></label>
       <p class="muted">Hotkey <kbd>Alt+Shift+M</kbd> on a YouTube page starts the element picker. Change it at <code>vivaldi://extensions/shortcuts</code>.</p>
       <h3>Updates</h3>
       <div class="btns">
@@ -51,25 +53,25 @@
 
     <section id="quality" class="card" data-scene="quality">
       <h2>Video quality</h2>
-      <p class="muted">The TV shows which rule fires for the simulated player and network.</p>
+      <p class="muted">The live preview lets you test your rules with different player sizes and network speeds.</p>
       <label class="toggle"><span class="switch"><input type="checkbox" id="q-enabled"><i></i></span><span class="text"><b>Manage quality</b></span></label>
       <label class="toggle"><span class="switch"><input type="checkbox" id="q-resize"><i></i></span><span class="text"><b>Re-evaluate on window resize</b></span></label>
       <label class="toggle"><span class="switch"><input type="checkbox" id="q-manual"><i></i></span><span class="text"><b>Leave quality alone if I picked it in the player menu</b><small>Until the video changes.</small></span></label>
       <div class="inline">
-        <label>Default quality (when no rule matches)</label>
+        <label for="q-fallback">Default quality (when no rule matches)</label>
         <select id="q-fallback"></select>
       </div>
 
       <h3>Rules</h3>
-      <p class="muted">Checked top to bottom; the first rule whose conditions <b>all</b> match wins. An empty condition list means "always".</p>
+      <p class="muted">Rules run from top to bottom. The first rule matching every condition sets the quality. An empty rule always matches.</p>
       <div id="rules"></div>
       <button id="rule-add">+ Add rule</button>
 
       <h3>Speed probe</h3>
-      <p class="muted">The browser's <code>downlink</code> is capped at 10 Mbps and estimated from recent tab activity: a fresh page often reports 1–2 Mbps on a good connection, so rules on it easily lower quality. For real numbers enable the probe: the extension downloads a file every N minutes and computes the speed, available in conditions as <code>speedMbps</code>.</p>
+      <p class="muted">Measure download speed for rules that use <code>speedMbps</code>. The browser estimate, <code>downlink</code>, is capped at 10 Mbps.</p>
       <label class="toggle"><span class="switch"><input type="checkbox" id="probe-enabled"><i></i></span><span class="text"><b>Measure speed</b></span></label>
-      <div class="inline"><label>Probe file URL</label><input id="probe-url" size="60"></div>
-      <div class="inline"><label>At most once every (minutes)</label><input id="probe-ttl" type="number" min="1" style="width:80px"></div>
+      <div class="inline"><label for="probe-url">Probe file URL</label><input id="probe-url" size="60"></div>
+      <div class="inline"><label for="probe-ttl">At most once every (minutes)</label><input id="probe-ttl" type="number" min="1" style="width:80px"></div>
       <p class="muted small">Another host must be added to <code>host_permissions</code> in manifest.json.</p>
 
       <details>
@@ -78,73 +80,166 @@
       </details>
     </section>
 
-    <section id="recs" class="card" data-scene="recs">
-      <h2>Recommendations</h2>
-      <p class="muted">Every video card gets a score: channel boost plus <b>all</b> matching rules. Below a threshold the card is dimmed or hidden. The TV scores a set of sample cards with your current rules; hover a score to see why. Keys like <code>channelAffinity</code> and <code>keywordHits</code> come from your watch history, which stays in the browser.</p>
-      <label class="toggle"><span class="switch"><input type="checkbox" id="r-enabled"><i></i></span><span class="text"><b>Score video cards</b></span></label>
-      <div class="inline"><label>Hide when score is below</label><input id="r-hide" type="number" style="width:90px"></div>
-      <div class="inline"><label>Dim when score is below</label><input id="r-dim" type="number" style="width:90px"></div>
-      <label class="toggle"><span class="switch"><input type="checkbox" id="r-sort"><i></i></span><span class="text"><b>Sort Home and Subscriptions by score</b><small>The feed stops being chronological, and newly loaded cards may jump above ones you have seen.</small></span></label>
-      <label class="toggle"><span class="switch"><input type="checkbox" id="r-score"><i></i></span><span class="text"><b>Show the score on cards</b><small>Hover the score to see which rules fired. Handy while tuning.</small></span></label>
-
-      <h3>Where to apply</h3>
-      <div id="r-pages"></div>
-
-      <h3>Discovery</h3>
-      <p class="muted">Allow-list mode: on these pages a card is shown only when it has a positive score, i.e. some reason you would want it (a channel you finish, your interests, a new channel on your topics). Everything without a reason is hidden; the chip in the corner reveals it. The mode stays off until there is at least one source of positive signals: an interest below, a channel with a positive boost, or two channels you finish.</p>
-      <div id="r-only"></div>
-      <div class="inline"><label>Max cards per channel</label><input id="r-perch" type="number" min="0" style="width:90px"><small class="muted">0 = no cap. A card you voted "want" ignores the cap.</small></div>
-      <div class="inline"><label>Explore new channels, % of feed</label><input id="r-explore" type="number" min="0" max="100" style="width:90px"><small class="muted">Neutral cards (score 0) from channels not on screen yet, outlined in blue. Vote want / skip on them to teach the feed.</small></div>
-      <label class="toggle"><span class="switch"><input type="checkbox" id="r-chip"><i></i></span><span class="text"><b>Show "N hidden · show" chip in the corner</b></span></label>
-      <label class="toggle"><span class="switch"><input type="checkbox" id="r-tagbar"><i></i></span><span class="text"><b>Tag bar under the player</b><small>Pick any tags after watching. Glows "How was it?" at 80 % or at the end. The bar groups tags by sign: good · neutral · wrong. Positive tags count as a finished video, negative as abandoned, zero is only recorded. Only tags with "words" also teach the title-word profile (topic tags); the rest judge the channel only (craft tags).</small></span></label>
-      <div id="r-tags"></div>
-      <div class="add-row">
-        <input id="r-tag-label" placeholder="New tag">
-        <select id="r-tag-weight"><option>3</option><option>2</option><option selected>1</option><option>0</option><option>-1</option><option>-2</option><option>-3</option></select>
-        <label class="inline-check"><input type="checkbox" id="r-tag-words"> words</label>
-        <button id="r-tag-add">Add</button>
+    <section id="recs" class="card" data-scene="recs" aria-label="Recommendations">
+      <nav class="subnav" aria-label="Recommendation settings">
+        <a href="#recs">Feed filter</a><a href="#rec-preferences">Topics &amp; channels</a><a href="#rec-feedback">Feedback</a><a href="#rec-ai">ChatGPT</a><a href="#rec-scoring">Advanced</a>
+      </nav>
+      <div class="rec-panel" id="rec-filter">
+        <div class="settings-block">
+          <h3>Feed preferences</h3>
+          <label class="toggle"><span class="switch"><input type="checkbox" id="r-enabled"><i></i></span><span class="text"><b>Filter recommendations</b></span></label>
+          <fieldset id="filter-mode"><legend>Home filtering strength</legend>
+            <div class="modes">
+              <label><input type="radio" name="filterMode" value="focused"><span><b>Focused</b><small>Hide strong matches to repeated dislikes on Home.</small></span></label>
+              <label><input type="radio" name="filterMode" value="balanced"><span><b>Balanced</b><small>Use scores and your usual hiding threshold.</small></span></label>
+            </div>
+          </fieldset>
+          <label class="toggle"><span class="switch"><input type="checkbox" id="r-reduce-clips"><i></i></span><span class="text"><b>Fewer short excerpts and edits</b><small id="r-clips-hint">Filter short scenes, podcast excerpts, gameplay highlights and low-view fan edits from unfamiliar channels.</small></span></label>
+        </div>
+        <div class="settings-block">
+          <h3>Hidden videos</h3>
+          <label class="toggle"><span class="switch"><input type="checkbox" id="r-chip"><i></i></span><span class="text"><b>Show hidden-video controls in the feed</b><small>Reveal filtered cards, see what matched, and allow similar thumbnails directly on the card.</small></span></label>
+          <a class="action-link" href="../review/review.html">Review hidden videos <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="settings-block">
+          <h3>Filter these feeds</h3>
+          <div id="r-pages"></div>
+        </div>
       </div>
-      <label class="toggle"><span class="switch"><input type="checkbox" id="r-feedback"><i></i></span><span class="text"><b>Vote bar under thumbnails</b><small>This video: want / skip, then a "why?" row with the reasons below. This channel: more (+20 boost) / block (−1000). A vote is stored per video, teaches the profile like a finished or abandoned watch, and lands in the dataset as a label. Click again to undo, the channel boost is reverted too.</small></span></label>
-      <p class="muted small">Reasons: positive ones show after "want", zero and negative after "skip". Weight adds to <code>voteScore</code>; "words" means the reason is about the topic and teaches the title-word profile (not my topic, bait, rage), without it the reason is about the video itself and only counts for the channel.</p>
-      <div id="r-cardtags"></div>
-      <div class="add-row">
-        <input id="r-cardtag-label" placeholder="New reason">
-        <select id="r-cardtag-weight"><option>3</option><option>2</option><option>1</option><option>0</option><option selected>-1</option><option>-2</option><option>-3</option></select>
-        <label class="inline-check"><input type="checkbox" id="r-cardtag-words"> words</label>
-        <button id="r-cardtag-add">Add</button>
+      <div class="rec-panel" id="rec-preferences" hidden>
+        <div class="settings-block">
+          <h3>Title preferences</h3>
+          <p class="muted">Enter one word or phrase per line.</p>
+          <div class="lists">
+            <label><b>Interests</b><small>Prefer matching titles.</small><textarea id="r-interests" rows="5" placeholder="home server&#10;rust&#10;roman history"></textarea></label>
+            <label><b>Avoid</b><small>Hide matching titles on Focused Home with the default avoid rule. Elsewhere, lower their score.</small><textarea id="r-avoid" rows="5" placeholder="reaction&#10;politics"></textarea></label>
+            <label><b>Bait words</b><small>Words you associate with clickbait.</small><textarea id="r-bait" rows="5"></textarea></label>
+          </div>
+        </div>
+        <div class="settings-block">
+          <h3>Channels</h3>
+          <p class="muted">Set a score adjustment for a channel. Use −1000 to hide it. You can also adjust a channel from the toolbar while watching.</p>
+          <div id="r-channels"></div>
+          <div class="add-row">
+            <input id="r-ch-name" placeholder="@handle, channel URL or name">
+            <input id="r-ch-boost" type="number" value="20" style="width:90px" title="Boost">
+            <button id="r-ch-add">Add</button>
+          </div>
+        </div>
+        <div id="r-format-rules" class="settings-block" hidden>
+          <h3>Saved preview rules</h3>
+          <div id="r-hidden-formats"></div>
+        </div>
+        <small id="r-format-status" role="status"></small>
       </div>
-      <div class="lists">
-        <label><b>Interests</b><small>Words or phrases, one per line. Matches in titles give <code>interestHits</code>.</small><textarea id="r-interests" rows="5" placeholder="home server&#10;rust&#10;roman history"></textarea></label>
-        <label><b>Avoid</b><small>Topics you never want. <code>avoidHits</code>, −100 by default.</small><textarea id="r-avoid" rows="5" placeholder="reaction&#10;politics"></textarea></label>
-        <label><b>Bait words</b><small>Clickbait vocabulary, <code>baitHits</code>. Substring match, case-insensitive.</small><textarea id="r-bait" rows="5"></textarea></label>
+      <div class="rec-panel" id="rec-feedback" hidden>
+        <div class="settings-block">
+          <h3>On video cards</h3>
+          <label class="toggle"><span class="switch"><input type="checkbox" id="r-feedback"><i></i></span><span class="text"><b>Feedback under thumbnails</b><small>Want keeps a video. Skip hides it and gives similar videos a small penalty. Less like this gives them a stronger penalty. Open ⋯ for specific reasons.</small></span></label>
+          <details><summary>Edit feedback reasons</summary>
+            <p class="muted small">Custom reasons with “words” teach title keywords. Negative custom reasons without “words” count toward channel quality.</p>
+            <div id="r-cardtags"></div>
+            <div class="add-row">
+              <input id="r-cardtag-label" placeholder="New reason">
+              <select id="r-cardtag-weight"><option>3</option><option>2</option><option>1</option><option>0</option><option selected>-1</option><option>-2</option><option>-3</option></select>
+              <label class="inline-check"><input type="checkbox" id="r-cardtag-words"> words</label>
+              <button id="r-cardtag-add">Add</button>
+            </div>
+          </details>
+        </div>
+        <div class="settings-block">
+          <h3>In the player</h3>
+          <label class="toggle"><span class="switch"><input type="checkbox" id="r-tagbar"><i></i></span><span class="text"><b>Tag bar under the player</b><small>Rate videos after watching. Positive and negative tags teach channel preferences. Enable “words” on a tag to teach title keywords too.</small></span></label>
+          <details><summary>Edit watch tags</summary>
+            <div id="r-tags"></div>
+            <div class="add-row">
+              <input id="r-tag-label" placeholder="New tag">
+              <select id="r-tag-weight"><option>3</option><option>2</option><option selected>1</option><option>0</option><option>-1</option><option>-2</option><option>-3</option></select>
+              <label class="inline-check"><input type="checkbox" id="r-tag-words"> words</label>
+              <button id="r-tag-add">Add</button>
+            </div>
+          </details>
+        </div>
+        <div class="settings-block">
+          <h3>Learning from history</h3>
+          <label class="toggle"><span class="switch"><input type="checkbox" id="r-learn"><i></i></span><span class="text"><b>Remember what I watch and how much of it</b><small>Use viewing time, completion and feedback to learn channel and topic preferences. Older activity gradually carries less weight.</small></span></label>
+          <div class="btns">
+            <button id="r-hist-export">Download history (JSON)</button>
+            <button id="r-hist-clear" class="danger">Clear history</button>
+          </div>
+          <div id="r-profile"></div>
+        </div>
       </div>
-
-      <h3>Rules</h3>
-      <p class="muted">All matching rules fire and their scores add up. An empty condition list means "always". Text keys support <code>contains</code>, <code>!contains</code> and <code>~</code> (regex).</p>
-      <div id="r-rules"></div>
-      <button id="r-rule-add">+ Add rule</button>
-
-      <h3>Channels</h3>
-      <p class="muted">The boost is added to every video of the channel. −1000 means never show. Easiest to add from the toolbar popup while watching a video of that channel.</p>
-      <div id="r-channels"></div>
-      <div class="add-row">
-        <input id="r-ch-name" placeholder="@handle, channel URL or name">
-        <input id="r-ch-boost" type="number" value="20" style="width:90px" title="Boost">
-        <button id="r-ch-add">Add</button>
+      <div class="rec-panel" id="rec-ai" hidden>
+        <div class="settings-block">
+          <h3>Automatic evaluation</h3>
+          <label class="toggle"><span class="switch"><input type="checkbox" id="r-ai-visual"><i></i></span><span class="text"><b>Apply visual thumbnail rules</b><small>Add a rule under ⋯ → Image on a card. MyTube sends the thumbnail, your description and available reference images, including examples you allow, to your selected ChatGPT account.</small></span></label>
+          <label class="toggle"><span class="switch"><input type="checkbox" id="r-ai-enabled"><i></i></span><span class="text"><b>Evaluate videos automatically</b><small>MyTube sends card details, available captions, your scenario and local time to OpenAI using the selected ChatGPT account. With “Remember what I watch” on, it also sends viewing statistics, up to six recent video examples and up to six skip preferences, including your optional notes.</small></span></label>
+        </div>
+        <div class="settings-block">
+          <h3>ChatGPT accounts</h3>
+          <div class="inline">
+            <label for="r-ai-profile">Active account</label>
+            <select id="r-ai-profile"></select>
+            <button type="button" id="r-ai-add" aria-expanded="false" aria-controls="r-ai-add-form">Add account</button>
+          </div>
+          <form id="r-ai-add-form" hidden>
+            <div class="inline">
+              <label for="r-ai-new-name">Local account name</label>
+              <input id="r-ai-new-name" type="text" maxlength="32" size="16" pattern="[a-z0-9][a-z0-9_\-]{0,31}" title="Use lowercase letters, digits, hyphens or underscores." autocomplete="off" spellcheck="false" required>
+              <button type="submit" id="r-ai-connect">Continue with ChatGPT</button>
+              <button type="button" id="r-ai-cancel">Cancel</button>
+            </div>
+            <p class="muted small">Choose the account on the ChatGPT sign-in page. MyTube switches after you grant access.</p>
+          </form>
+          <div class="btns">
+            <button type="button" id="r-ai-login">Sign in with ChatGPT</button>
+            <button type="button" id="r-ai-status">Check sign-in</button>
+            <button type="button" id="r-ai-logout">Sign out</button>
+            <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View usage in ChatGPT</a>
+          </div>
+          <div id="r-ai-message" role="status" class="muted small"></div>
+          <div id="r-ai-limit" role="status" class="small" hidden></div>
+        </div>
+        <div class="settings-block">
+          <h3>Viewing context</h3>
+          <div class="inline">
+            <label for="r-ai-scenario">Viewing scenario (optional)</label>
+            <textarea id="r-ai-scenario" rows="2" maxlength="600" placeholder="For example, find a practical tutorial I can finish in one sitting."></textarea>
+          </div>
+          <div class="inline">
+            <label for="r-ai-minutes">Time available (minutes)</label>
+            <input id="r-ai-minutes" type="number" min="0" max="1440" step="1" aria-describedby="r-ai-minutes-hint">
+            <small id="r-ai-minutes-hint" class="muted">Use 0 for no time limit.</small>
+          </div>
+        </div>
       </div>
-
-      <h3>Learning from history</h3>
-      <label class="toggle"><span class="switch"><input type="checkbox" id="r-learn"><i></i></span><span class="text"><b>Remember what I watch and how much of it</b><small>Only seconds actually played count. This drives <code>channelAffinity</code>, <code>channelWatched</code>, <code>channelCompletion</code> and <code>keywordHits</code>. Entries older than three months weigh half.</small></span></label>
-      <div class="btns">
-        <button id="r-hist-export">Download history (JSON)</button>
-        <button id="r-hist-clear" class="danger">Clear history</button>
+      <div class="rec-panel" id="rec-scoring" hidden>
+        <div class="settings-block">
+          <h3>Score thresholds</h3>
+          <div class="inline"><label for="r-hide">Hide when score is below</label><input id="r-hide" type="number" style="width:90px"></div>
+          <div class="inline"><label for="r-dim">Dim when score is below</label><input id="r-dim" type="number" style="width:90px"></div>
+          <label class="toggle"><span class="switch"><input type="checkbox" id="r-sort"><i></i></span><span class="text"><b>Sort Home and Subscriptions by score</b><small>The feed stops being chronological, and newly loaded cards may jump above ones you have seen.</small></span></label>
+          <label class="toggle"><span class="switch"><input type="checkbox" id="r-score"><i></i></span><span class="text"><b>Show the score on cards</b><small>Hover the score to see which rules fired. Handy while tuning.</small></span></label>
+        </div>
+        <div class="settings-block">
+          <h3>Discovery</h3>
+          <p class="muted">Require a positive reason to show a card on the selected feeds. This starts once there are enough positive signals from your interests, channels or viewing history.</p>
+          <div id="r-only"></div>
+          <div class="inline"><label for="r-perch">Max cards per channel</label><input id="r-perch" type="number" min="0" style="width:90px"><small class="muted">0 = no cap. A card you voted "want" ignores the cap.</small></div>
+          <div class="inline"><label for="r-explore">Explore new channels, % of feed</label><input id="r-explore" type="number" min="0" max="100" style="width:90px"><small class="muted">Neutral cards (score 0) from channels not on screen yet, outlined in blue. Vote want / skip on them to teach the feed.</small></div>
+        </div>
+        <div class="settings-block">
+          <h3>Rules</h3>
+          <p class="muted">The scores of matching rules add up. A rule with no conditions always matches. Text rules support <code>contains</code>, <code>!contains</code> and regular expressions.</p>
+          <div id="r-rules"></div>
+          <button id="r-rule-add">+ Add rule</button>
+          <details>
+            <summary>Condition keys</summary>
+            <table id="r-keys-table"></table>
+          </details>
+        </div>
       </div>
-      <div id="r-profile"></div>
-
-      <details>
-        <summary>Condition keys</summary>
-        <table id="r-keys-table"></table>
-      </details>
     </section>
 
     <section id="sb" class="card" data-scene="sb">
@@ -155,12 +250,12 @@
       <label class="toggle"><span class="switch"><input type="checkbox" id="sb-toast"><i></i></span><span class="text"><b>Show "Skipped" with an Undo button</b></span></label>
       <h3>Categories</h3>
       <div id="sb-categories"></div>
-      <div class="inline"><label>Server</label><input id="sb-server" size="40"></div>
+      <div class="inline"><label for="sb-server">Server</label><input id="sb-server" size="40"></div>
       <p class="muted small">Another host must be added to <code>host_permissions</code> in manifest.json.</p>
     </section>
 
     <section id="dataset" class="card" data-scene="home">
-      <h2>Dataset</h2>
+      <h2>Activity log</h2>
       <p class="muted">Detailed event log for a future model: impressions with scores, clicks, watch sessions with seeks and completion, full video metadata, reactions, subscriptions, SponsorBlock skips, searches. Stored in the extension's own IndexedDB, never sent anywhere. Schema in <code>docs/DATASET.md</code>.</p>
       <label class="toggle"><span class="switch"><input type="checkbox" id="ds-enabled"><i></i></span><span class="text"><b>Collect events</b></span></label>
       <div id="ds-stats" class="muted">…</div>
@@ -172,7 +267,7 @@
     </section>
 
     <section id="io" class="card" data-scene="home">
-      <h2>Export / import</h2>
+      <h2>Export &amp; import</h2>
       <div class="btns">
         <button id="export">Download settings (JSON)</button>
         <button id="copy">Copy to clipboard</button>
@@ -180,7 +275,7 @@
         <input type="file" id="import-file" accept="application/json,.json" hidden>
         <button id="reset" class="danger">Reset to defaults</button>
       </div>
-      <p class="muted">Import is overlaid on defaults: unknown fields are dropped, new toggles get their defaults. Watch history is not part of the file; it has its own button in Recommendations.</p>
+      <p class="muted">Import is overlaid on defaults: unknown fields are dropped, new toggles get their defaults. MyTube keeps this browser’s ChatGPT account selection and automatic evaluation setting during import. Watch history is not part of the file; it has its own button in Recommendations.</p>
       <div class="error" id="io-msg"></div>
     </section>
 
@@ -193,7 +288,7 @@
         <button id="sync-connect">Connect</button>
       </div>
       <label class="toggle"><span class="switch"><input type="checkbox" id="sync-settings"><i></i></span><span class="text"><b>Also sync settings</b><small>Toggles, rules, tags, lists. Off: only history, votes, tags and channel boosts travel.</small></span></label>
-      <div class="inline"><label>Sync every</label><input id="sync-interval" type="number" min="1" style="width:80px"><label>minutes, plus half a minute after every change and at browser start</label></div>
+      <div class="inline"><label for="sync-interval">Sync every</label><input id="sync-interval" type="number" min="1" style="width:80px"><label>minutes, plus half a minute after every change and at browser start</label></div>
       <div class="btns">
         <button id="sync-now">Sync now</button>
         <button id="sync-disconnect" class="danger">Disconnect</button>
@@ -203,16 +298,15 @@
     </section>
   </main>
 
-  <aside id="tv-wrap">
-    <div class="tv">
-      <div class="antenna l"></div><div class="antenna r"></div>
-      <div class="bezel"><div class="screen" id="screen"></div></div>
-      <div class="knob k1"></div><div class="knob k2"></div>
-      <div class="grille"><i></i><i></i><i></i><i></i><i></i></div>
-      <div class="foot l"></div><div class="foot r"></div>
-    </div>
-    <div class="tv-caption" id="tv-caption">Preview</div>
-    <label class="tv-ghost"><input type="checkbox" id="tv-ghost" checked> show hidden parts faintly</label>
+  <aside id="tv-wrap" aria-label="Settings preview">
+    <details class="preview-panel" open>
+      <summary>Live preview</summary>
+      <div class="preview-body">
+        <div id="tv-caption" class="preview-caption"></div>
+        <div class="screen" id="screen"></div>
+        <label class="tv-ghost"><input type="checkbox" id="tv-ghost" checked> Show hidden items in preview</label>
+      </div>
+    </details>
   </aside>
 
   <script src="../src/registry.js"></script>

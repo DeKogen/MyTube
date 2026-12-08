@@ -1,6 +1,6 @@
 // Toggle registry. New item = new object in MYTUBE_REGISTRY.
 //   id       — unique key (stored in settings)
-//   group    — section from MYTUBE_GROUPS
+//   group    — General or a section from MYTUBE_GROUPS
 //   label    — label in options
 //   hint     — optional explanation
 //   css      — selector(s) hidden via display:none
@@ -20,8 +20,21 @@ const MYTUBE_GROUPS = [
   { id: 'thumbs',   title: 'Video cards' },
 ];
 
+// The badge belongs to the promoted card, or to the heading of a featured shelf.
+const MYTUBE_COSMETIC_CARDS = ':is(ytd-rich-item-renderer, ytd-grid-video-renderer, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model)';
+const MYTUBE_BADGE_LABEL = ':is(badge-shape, ytd-badge-supported-renderer, .badge, .badge-shape-wiz__text, .ytBadgeShapeText, .yt-badge-shape__text)';
+const MYTUBE_PROMO_BADGE = `:is(.ytBadgeShapePromoted, .badge-shape-wiz--promoted, ${MYTUBE_BADGE_LABEL}[data-mytube-paid-badge])`;
+const MYTUBE_SURVEY_ATTACHMENT = ':is(yt-lockup-attachments-view-model, .ytLockupAttachmentsViewModelHost, .yt-lockup-attachments-view-model)';
+
 const MYTUBE_REGISTRY = [
+  { id: 'grayscale', group: 'general', def: true, label: 'Grayscale' },
   // ---------- Home and feeds ----------
+  { id: 'replay-frames', group: 'home', def: true, action: 'replayFrames',
+    label: 'Video frame thumbnails',
+    hint: 'Use a sharp video frame on Home. Prefer the most replayed moment, or the middle if the graph is missing.' },
+  { id: 'whole-rows', group: 'home', def: true, action: 'wholeRows',
+    label: 'Show whole rows on Home',
+    hint: 'Leave room between groups of complete rows for a natural stopping point.' },
   { id: 'home-redirect', group: 'home', def: false, action: 'redirectHome',
     label: 'Open Subscriptions instead of Home',
     hint: 'youtube.com goes straight to the subscriptions feed. Off by default: Home is the scored discovery feed.' },
@@ -31,7 +44,10 @@ const MYTUBE_REGISTRY = [
     css: 'ytd-browse[page-subtype="home"] ytd-rich-grid-renderer' },
   { id: 'feed-chips', group: 'home', def: true,
     label: 'Filter chips above the feed (All, Music, …)',
-    css: 'ytd-feed-filter-chip-bar-renderer' },
+    css: 'ytd-feed-filter-chip-bar-renderer, ytd-browse[page-subtype="home"] ytd-rich-grid-renderer > #header chip-bar-view-model, #home-page-skeleton #home-chips',
+    // YouTube paints a separate fixed backdrop for the search bar and chips.
+    // Match the remaining masthead height while Home is the active page.
+    style: `ytd-app:has(ytd-page-manager > ytd-browse[page-subtype="home"]:not([hidden], [inert], [aria-hidden="true"])) #frosted-glass:is(.with-chipbar, .loading-with-chipbar){height:var(--ytd-masthead-height,var(--ytd-toolbar-height,56px))!important}` },
   { id: 'feed-shelves', group: 'home', def: true,
     label: 'All shelves inside feeds (Shorts, posts, news, games)',
     css: 'ytd-rich-section-renderer' },
@@ -197,8 +213,15 @@ const MYTUBE_REGISTRY = [
 
   // ---------- Promo ----------
   { id: 'promo', group: 'promo', def: true,
-    label: 'Premium banners and upsells',
-    css: 'ytd-mealbar-promo-renderer, yt-mealbar-promo-renderer, ytd-statement-banner-renderer, ytd-banner-promo-renderer, ytd-primetime-promo-renderer, tp-yt-paper-dialog:has(yt-upsell-dialog-renderer)' },
+    label: 'YouTube Featured and Premium promotions',
+    css: [
+      'ytd-mealbar-promo-renderer, yt-mealbar-promo-renderer, ytd-statement-banner-renderer, ytd-banner-promo-renderer, ytd-primetime-promo-renderer, ytd-premium-yva-upsell-renderer',
+      'tp-yt-paper-dialog:has(yt-upsell-dialog-renderer), tp-yt-paper-dialog.ytd-mealbar-promo-renderer',
+      'ytd-rich-section-renderer:has(> #content > :is(ytd-statement-banner-renderer, ytd-banner-promo-renderer, ytd-premium-yva-upsell-renderer))',
+      `${MYTUBE_COSMETIC_CARDS}:has(${MYTUBE_PROMO_BADGE})`,
+      `ytd-rich-section-renderer:has(:is(#dismissible, #header, #title-container) ${MYTUBE_PROMO_BADGE}:not(${MYTUBE_COSMETIC_CARDS} *))`,
+      `ytd-rich-section-renderer:has(:is(#header, #title-container) [data-mytube-featured-heading]:not(${MYTUBE_COSMETIC_CARDS} *))`,
+    ].join(', ') },
   { id: 'ads-video', group: 'promo', def: true, action: 'adsVideo',
     label: 'Video ads: strip the ad schedule from the player data',
     hint: 'What uBlock Origin does. adPlacements, adSlots and playerAds are removed from YouTube’s own responses before the player reads them, so no ad is requested and nothing fails. Feed ad cards are removed from the data the same way. Whatever still slips through is muted, server-stitched ads are skipped. Needs a page reload. Any network-level blocker on youtube.com (Vivaldi’s built-in one, a DNS blocker) must be off: YouTube probes ad URLs and reports a failed one as an ad blocker.' },
@@ -208,7 +231,13 @@ const MYTUBE_REGISTRY = [
     css: 'ytd-rich-grid-renderer > #masthead-ad, ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer), ytd-rich-item-renderer:has(> ytd-ad-slot-renderer), ytd-item-section-renderer > ytd-ad-slot-renderer, ytd-watch-next-secondary-results-renderer > ytd-ad-slot-renderer, ytd-search-pyv-renderer, ytd-in-feed-ad-layout-renderer, ytd-promoted-sparkles-web-renderer, ytd-display-ad-renderer, ytd-promoted-video-renderer, ytd-brand-video-singleton-renderer, ytd-brand-video-shelf-renderer' },
   { id: 'surveys', group: 'promo', def: true,
     label: 'Surveys and rating prompts',
-    css: 'ytd-survey-renderer, ytd-inline-survey-renderer, yt-survey-renderer' },
+    css: [
+      'ytd-survey-renderer, ytd-inline-survey-renderer, yt-survey-renderer',
+      'ytd-rich-section-renderer:has(> #content > ytd-inline-survey-renderer)',
+      `${MYTUBE_COSMETIC_CARDS} #attached-survey`,
+      `${MYTUBE_SURVEY_ATTACHMENT}[data-mytube-rating-prompt]`,
+      `${MYTUBE_SURVEY_ATTACHMENT}:has(:is(yt-survey-view-model, ytd-inline-survey-renderer, [aria-label="How is this recommendation?" i]):not([hidden]))`,
+    ].join(', ') },
 
   // ---------- Video cards ----------
   { id: 'hover-preview', group: 'thumbs', def: true,

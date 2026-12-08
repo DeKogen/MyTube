@@ -1,0 +1,20 @@
+/* The native image remains in flow below the decoded frame. */
+[data-mytube-replay-await-box] {
+  background-color: var(--yt-spec-badge-chip-background, rgba(125, 125, 125, .18)) !important;
+}
+img[data-mytube-replay-await] { clip-path: inset(50%) !important; }
+[data-mytube-replay-box="static"] { position: relative !important; }
+/* A dim frame blends with the card surface. Its original cover stays in
+   layout for lazy loading and returns immediately if the canvas is removed. */
+[data-mytube-rec="dim"]:not(:hover):not(:focus-within) [data-mytube-replay-box]:has(> canvas.mytube-replay-frame) img[data-mytube-replay-underlay] {
+  opacity: 0 !important;
+}
+canvas.mytube-replay-frame {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  border-radius: inherit;
+  pointer-events: none !important;
+}

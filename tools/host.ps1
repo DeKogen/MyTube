@@ -1,27 +1,33 @@
-# Native messaging host: reads one message from the extension, runs git pull in the repo,
-# replies with { code, output, version }. Launched by host.cmd (registered by install.ps1).
-$in = [Console]::OpenStandardInput()
-$out = [Console]::OpenStandardOutput()
-
-$lenBuf = New-Object byte[] 4
-[void]$in.Read($lenBuf, 0, 4)
-$len = [BitConverter]::ToInt32($lenBuf, 0)
-$buf = New-Object byte[] $len
-$read = 0
-while ($read -lt $len) {
-  $n = $in.Read($buf, $read, $len - $read)
-  if ($n -le 0) { break }
-  $read += $n
+# Chromium native messaging uses a four-byte length followed by UTF-8 JSON.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$reader = [IO.BinaryReader]::new([Console]::OpenStandardInput())
+$writer = [IO.BinaryWriter]::new([Console]::OpenStandardOutput())
+try {
+  $size = $reader.ReadUInt32()
+  # One candidate and up to four 256 KiB JPEG examples, encoded as base64.
+  if ($size -lt 2 -or $size -gt 2MB) { throw 'Invalid message length' }
+  $bytes = $reader.ReadBytes([int]$size)
+  if ($bytes.Length -ne $size) { throw 'Incomplete message' }
+  $message = [Text.UTF8Encoding]::new($false, $true).GetString($bytes) | ConvertFrom-Json
+  if ($message.action -ceq 'pull') {
+    $repo = Split-Path -Parent $PSScriptRoot
+    # Git progress on stderr is normal; keep the existing update reply format.
+    $ErrorActionPreference = 'Continue'
+    $output = (& git -C $repo pull --ff-only 2>&1 | Out-String).Trim()
+    $code = $LASTEXITCODE
+    $version = (Get-Content -LiteralPath (Join-Path $repo 'manifest.json') -Raw | ConvertFrom-Json).version
+    $reply = @{code=$code; output=$output; version=$version}
+  } elseif ($message.action -cin @('ai-profiles','ai-status','ai-login','ai-logout','ai-assess','ai-visual')) {
+    . (Join-Path $PSScriptRoot 'chatgpt.ps1')
+    $reply = Invoke-MyTubeAI $message
+  } else {
+    $reply = @{ok=$false; code='invalid'; error='Unknown MyTube action.'}
+  }
+} catch {
+  $reply = @{ok=$false; code='invalid'; error='Invalid or incomplete MyTube request.'}
 }
-
-$repo = Split-Path -Parent $PSScriptRoot
-$output = cmd /c "git -C ""$repo"" pull --ff-only 2>&1" | Out-String
-$code = $LASTEXITCODE
-$version = ''
-try { $version = (Get-Content (Join-Path $repo 'manifest.json') -Raw | ConvertFrom-Json).version } catch {}
-
-$reply = @{ code = $code; output = $output.Trim(); version = $version } | ConvertTo-Json -Compress
-$bytes = [Text.Encoding]::UTF8.GetBytes($reply)
-$out.Write([BitConverter]::GetBytes($bytes.Length), 0, 4)
-$out.Write($bytes, 0, $bytes.Length)
-$out.Flush()
+$bytes = [Text.Encoding]::UTF8.GetBytes(($reply | ConvertTo-Json -Depth 5 -Compress))
+$writer.Write([uint32]$bytes.Length)
+$writer.Write($bytes)
+$writer.Flush()

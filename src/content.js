@@ -2,6 +2,7 @@
 // runs behavioural toggles, forwards settings to player.js, implements the element picker.
 
 (() => {
+  MYTUBE_RECS.preparePage();
   const STYLE_ID = 'mytube-style';
   let S = null;
   let lastQuality = null;
@@ -43,7 +44,11 @@
 
   function applyCss() {
     if (!S) return;
+    mytubeSetAppearance(mytubeWantsGrayscale(S));
     styleEl().textContent = S.enabled ? buildCss(S) : '';
+    MYTUBE_WHOLE_ROWS.setEnabled(S.enabled && S.toggles['whole-rows'] && !S.toggles['home-feed']);
+    MYTUBE_REPLAY_CARDS.setEnabled(S.enabled && S.toggles['replay-frames'] && !S.toggles['home-feed'],
+      S.recs.enabled && S.recs.ai.visualEnabled);
   }
 
   // ---------- bridge to player.js (MAIN world) ----------
@@ -173,17 +178,33 @@
   // ---------- card filter by badge text ----------
   // For toggles with words/pattern: search badges and metadata of each card and set
   // data-mytube-<id>; the registry CSS hides matching cards.
-  const CARD_SEL = 'ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer, ytd-playlist-video-renderer';
+  const CARD_SEL = 'ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer, ytd-playlist-video-renderer, yt-lockup-view-model';
   const BADGE_SEL = [
     '#metadata-line', '.yt-content-metadata-view-model', 'ytd-badge-supported-renderer',
     'badge-shape', '.badge-shape-wiz__text', '.yt-badge-shape__text',
     'ytd-thumbnail-overlay-time-status-renderer', 'yt-thumbnail-overlay-badge-view-model',
     'yt-thumbnail-bottom-overlay-view-model', 'ytd-toggle-button-renderer', 'yt-button-view-model',
   ].join(',');
-  let filterTimer = 0;
   let filterObserver = null;
+  const badgeFilters = MYTUBE_REGISTRY.filter(it => it.words || it.pattern);
+  let enabledFilters = [];
+  const shelfHeading = 'ytd-rich-section-renderer :is(#header, #title-container) :is(#title, [role="heading"], h2)';
+  let labelSelector = '';
 
-  const isFilter = (it) => !!(it.words || it.pattern);
+  function markLabel(element) {
+    const text = element.textContent.replace(/\s+/g, ' ').trim();
+    const label = (element.getAttribute('aria-label') || '').trim();
+    if (element.matches(MYTUBE_SURVEY_ATTACHMENT)) {
+      // The modern attachment host also holds content such as chapter links.
+      const question = /(?:how (?:is|was) this recommendation|как вам эта рекомендация|как вы оцениваете эту рекомендацию)\s*\?/i;
+      element.toggleAttribute('data-mytube-rating-prompt', question.test(text) || question.test(label));
+    } else if (element.matches(MYTUBE_BADGE_LABEL)) {
+      const paid = /^(?:youtube featured|youtube premium|premium(?: only)?|pay to watch|buy or rent|рекомендует youtube|только (?:с |для подписчиков )?premium|платный просмотр|купить или взять напрокат)$/i;
+      element.toggleAttribute('data-mytube-paid-badge', paid.test(text) || paid.test(label));
+    } else if (element.matches(shelfHeading)) {
+      element.toggleAttribute('data-mytube-featured-heading', /^(?:youtube featured|рекомендует youtube)$/i.test(text));
+    }
+  }
 
   function filterRe(f) {
     if (!f.re) {
@@ -193,52 +214,70 @@
     return f.re;
   }
 
-  function activeFilters() {
-    if (!S || !S.enabled) return [];
-    return MYTUBE_REGISTRY.filter((it) => isFilter(it) && S.toggles[it.id]);
-  }
-
-  function runFilters() {
-    const filters = activeFilters();
-    const all = MYTUBE_REGISTRY.filter(isFilter);
-    const cards = document.querySelectorAll(CARD_SEL);
+  function runFilters(cards) {
     for (const card of cards) {
-      let text = null;
-      for (const f of all) {
+      let text = '';
+      // Lockups are also used for channels and playlists on search pages.
+      if (enabledFilters.length && (card.localName !== 'yt-lockup-view-model' ||
+        card.querySelector('a[href*="/watch?v="], a[href^="/shorts/"]'))) {
+        for (const b of card.querySelectorAll(BADGE_SEL)) {
+          text += ' ' + b.textContent + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('overlay-style') || '');
+        }
+      }
+      for (const f of badgeFilters) {
         const attr = 'data-mytube-' + f.id;
-        if (!filters.includes(f)) {
-          if (card.hasAttribute(attr)) card.removeAttribute(attr);
-          continue;
-        }
-        if (text === null) {
-          text = '';
-          for (const b of card.querySelectorAll(BADGE_SEL)) text += ' ' + (b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '');
-          text = text.toLowerCase();
-        }
-        const hit = filterRe(f).test(text);
-        if (hit) card.setAttribute(attr, '1');
-        else if (card.hasAttribute(attr)) card.removeAttribute(attr);
+        const hit = enabledFilters.includes(f) && filterRe(f).test(text);
+        if (hit && !card.hasAttribute(attr)) card.setAttribute(attr, '1');
+        if (!hit && card.hasAttribute(attr)) card.removeAttribute(attr);
       }
     }
   }
 
-  function scheduleFilters() {
-    clearTimeout(filterTimer);
-    filterTimer = setTimeout(runFilters, 250);
+  function filterChangedCards(records) {
+    const cards = new Set();
+    const labels = new Set();
+    const ownUi = '[class^="mytube-"], [id^="mytube-"]';
+    for (const record of records) {
+      const target = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+      if (target?.isConnected && !target.closest(ownUi)) {
+        if (labelSelector) {
+          for (let label = target.closest(labelSelector); label; label = label.parentElement?.closest(labelSelector)) labels.add(label);
+        }
+        // A lockup can sit inside a rich item. Both renderers read its badges.
+        for (let card = target.closest(CARD_SEL); card; card = card.parentElement?.closest(CARD_SEL)) cards.add(card);
+      }
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE || !node.isConnected || node.matches(ownUi)) continue;
+        if (node.matches(CARD_SEL)) cards.add(node);
+        if (node.firstElementChild) for (const card of node.querySelectorAll(CARD_SEL)) cards.add(card);
+        if (labelSelector) {
+          if (node.matches(labelSelector)) labels.add(node);
+          if (node.firstElementChild) for (const label of node.querySelectorAll(labelSelector)) labels.add(label);
+        }
+      }
+    }
+    // Mutation observers run before paint, including when YouTube recycles a card.
+    runFilters(cards);
+    for (const label of labels) markLabel(label);
   }
 
   function setupFilters() {
-    const need = activeFilters().length > 0;
-    if (need && !filterObserver) {
-      filterObserver = new MutationObserver(scheduleFilters);
-      const start = () => filterObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
-      if (document.body) start();
-      else document.addEventListener('DOMContentLoaded', start, { once: true });
-    } else if (!need && filterObserver) {
+    enabledFilters = S?.enabled ? badgeFilters.filter(f => S.toggles[f.id]) : [];
+    labelSelector = S?.enabled ? [
+      S.toggles.surveys && MYTUBE_SURVEY_ATTACHMENT,
+      S.toggles.promo && MYTUBE_BADGE_LABEL,
+      S.toggles.promo && shelfHeading,
+    ].filter(Boolean).join(', ') : '';
+    if ((enabledFilters.length || labelSelector) && !filterObserver) {
+      filterObserver = new MutationObserver(filterChangedCards);
+      filterObserver.observe(document, { childList: true, subtree: true, characterData: true,
+        attributeFilter: ['aria-label', 'overlay-style', 'href'] });
+    } else if (!enabledFilters.length && !labelSelector && filterObserver) {
       filterObserver.disconnect();
       filterObserver = null;
     }
-    scheduleFilters();
+    runFilters(document.querySelectorAll(CARD_SEL));
+    if (labelSelector) for (const el of document.querySelectorAll(labelSelector)) markLabel(el);
   }
 
   // ---------- messages from popup / background ----------
@@ -249,6 +288,8 @@
       reply({ ok: true });
     } else if (msg.type === 'status') {
       reply({ enabled: !!(S && S.enabled), quality: lastQuality, recs: MYTUBE_RECS.status(), sponsorblock: lastSb });
+    } else if (msg.type === 'mytube-can-assess-card') {
+      reply({ visible: MYTUBE_RECS.canAssessCard(msg.id, msg.thumbnail) });
     }
     return false;
   });
@@ -265,7 +306,8 @@
   });
 
   mytubeLoad().then((s) => {
-    S = s;
+    // A settings change may have arrived while the initial read was pending.
+    S ??= s;
     applyCss();
     pushToPlayer();
     runActions();
@@ -277,7 +319,7 @@
   });
   document.addEventListener('yt-navigate-finish', () => {
     runActions();
-    scheduleFilters();
+    if (enabledFilters.length) runFilters(document.querySelectorAll(CARD_SEL));
     syncSponsorBlock();
     onNavigateLog();
   });

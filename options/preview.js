@@ -1,4 +1,4 @@
-// Live preview on the TV screen of the options page: schematic YouTube pages whose parts
+// Options preview with schematic YouTube pages whose parts
 // react to toggles, plus a quality rule simulator, recommendation sample cards and a
 // SponsorBlock bar. Elements carry data-t="<toggle id>" and get .hidden / .peek classes.
 
@@ -95,6 +95,8 @@ const MYTUBE_PREVIEW = (() => {
       head(),
       h('div', 'yt-body', null, [guide(), main]),
       h('div', 'yt-notes', null, [
+        t('whole-rows', 'span', 'yt-note', 'space between groups of rows'),
+        t('replay-frames', 'span', 'yt-note', 'video frame thumbnails'),
         t('home-redirect', 'span', 'yt-note', 'youtube.com → /feed/subscriptions'),
         t('shorts-redirect', 'span', 'yt-note', '/shorts/ID → /watch?v=ID'),
       ]),
@@ -263,46 +265,46 @@ const MYTUBE_PREVIEW = (() => {
     { title: 'Building a home NAS from old parts', channelName: 'TechCraft', channelKey: '@techcraft', duration: 2712, views: 120000, ageDays: 3 },
     { title: 'SHOCKING!!! YOU WON\'T BELIEVE THIS 😱😱', channelName: 'Drama Daily', channelKey: '@dramadaily', duration: 481, views: 2100000, ageDays: 1 },
     { title: 'Rust async explained properly', channelName: 'Code Hours', channelKey: '@codehours', duration: 3753, views: 34000, ageDays: 14 },
+    { title: 'Valorant ranked gameplay clip', channelName: 'Round Clips', channelKey: '@roundclips', duration: 38, views: 1200, ageDays: 2 },
+    { title: 'The producer walks out | Podcast clip', channelName: 'On the Air', channelKey: '@ontheair', duration: 43, views: 48000, ageDays: 4 },
     { title: 'Top 10 FAILS 💀 (not clickbait)', channelName: 'Viral Hub', channelKey: '@viralhub', duration: 105, views: 5000000, ageDays: 0.25 },
     { title: 'Rome: how aqueducts actually worked', channelName: 'History Lab', channelKey: '@historylab', duration: 1720, views: 410000, ageDays: 400, watchedPct: 95, vote: 'want' },
     { title: 'Live: chatting with subscribers', channelName: 'Studio', channelKey: '@studio', duration: null, views: 1200, ageDays: 0, live: true },
     { title: 'I QUIT. here\'s why.', channelName: 'Vlog', channelKey: '@vlog', duration: 720, views: 800000, ageDays: 2 },
     { title: 'Reaction to the new trailer', channelName: 'React Bros', channelKey: '@reactbros', duration: 950, views: 60000, ageDays: 5 },
   ];
-  const fmtViews = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M views' : n >= 1e3 ? Math.round(n / 1e3) + 'K views' : n + ' views';
-  const fmtAge = (d) => d < 1 ? Math.round(d * 24) + ' hours ago' : d < 30 ? Math.round(d) + ' days ago' : d < 365 ? Math.round(d / 30) + ' months ago' : Math.round(d / 365) + ' years ago';
-  const fmtDur = (s) => s === null ? '' : s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-
   function sceneRecs() {
-    return h('div', 'yt yt-r', null, [head(), h('div', 'yt-body', null, [h('div', 'yt-main', null, [h('div', 'yt-grid recs')])]), h('div', 'yt-notes', null, [h('span', 'yt-note', 'sample cards scored with your rules')])]);
+    return h('div', 'sample-list');
   }
 
   function updateRecs() {
-    const root = built.recs;
-    if (!root || !S) return;
-    const grid = root.querySelector('.yt-grid.recs');
-    grid.replaceChildren();
+    const list = built.recs;
+    if (!list || !S) return;
     const r = S.recs;
-    for (const c of SAMPLE) {
-      const res = MYTUBE_RECS.scoreWith(r, c, 'home', profile);
-      const s = res.total;
-      let state = !r.enabled ? '' : s < r.hideBelow ? 'hide' : s < r.dimBelow ? 'dim' : '';
-      if (r.enabled && r.onlyPositive && r.onlyPositive.home && s <= 0 && MYTUBE_RECS.gateReady(r, profile)) { state = 'hide'; if (!res.why.length) res.why.push('no positive reason'); }
-      const el = card({ title: c.title, ch: c.channelName, dur: fmtDur(c.duration), badge: c.live ? 'LIVE' : '', badgeCls: 'live', meta: `${fmtViews(c.views)} · ${fmtAge(c.ageDays)}`, progress: c.watchedPct });
-      el.classList.add('rc');
-      if (state) el.classList.add('rc-' + state);
-      const badge = h('span', 'yt-score' + (s < 0 ? ' neg' : s > 0 ? ' pos' : ''), (s > 0 ? '+' : '') + s);
-      badge.title = res.why.join('\n') || 'No rule matched';
-      el.prepend(badge);
-      if (r.feedback) {
-        const thumb = el.querySelector('.yt-thumb');
-        thumb.insertAdjacentElement('afterend', h('div', 'yt-votebar', null, [['👍 want', 'want'], ['👎 skip', 'meh'], ['❤ more', 'love'], ['⛔ block', 'channel']].map(([txt, v]) => h('span', 'yt-vote' + (c.vote === v ? ' on ' + v : ''), txt))));
-      }
-      if (state === 'hide') el.append(h('span', 'yt-hidden', 'hidden'));
-      grid.appendChild(el);
-    }
-    const sorted = r.sort;
-    if (sorted) [...grid.children].sort((a, b) => Number(b.querySelector('.yt-score').textContent) - Number(a.querySelector('.yt-score').textContent)).forEach((n) => grid.appendChild(n));
+    const willFilter = S.enabled && r.enabled && r.pages.home;
+    const mix = willFilter && r.onlyPositive.home && MYTUBE_RECS.gateReady(r, profile, 'home') ? MYTUBE_RECS.newMix() : null;
+    const open = new Set(Array.from(list.querySelectorAll('details[open]'), item => item.dataset.title));
+    const samples = SAMPLE.map(c => {
+      const result = MYTUBE_RECS.scoreWith(r, c, 'home', profile);
+      const vote = c.vote ? {vote:c.vote} : null;
+      const {state, note} = willFilter ? MYTUBE_RECS.feedDecision(r, result, 'home', c, vote, '', mix) : {state:'', note:''};
+      const reasons = willFilter ? [...new Set([note, ...result.why].filter(Boolean))] : ['Home filtering is off.'];
+      if (!reasons.length) reasons.push('No scoring rule matched.');
+      const score = result.total;
+      const scoreLabel = score > 0 ? '+' + score : String(score);
+      const item = h('details', 'sample' + (state === 'hide' ? ' is-hidden' : ''), null, [
+        h('summary', '', null, [
+          h('strong', '', c.title), h('span', 'sample-channel', c.channelName),
+          h('span', 'sample-state', state === 'hide' ? 'Hidden' : state === 'dim' ? 'Dimmed' : 'Shown'),
+        ]),
+        h('ul', '', null, (willFilter ? ['Score ' + scoreLabel, ...reasons] : reasons).map(why => h('li', '', why))),
+      ]);
+      item.dataset.title = c.title;
+      item.open = open.has(c.title);
+      return {item, score};
+    });
+    if (r.sort && willFilter) samples.sort((a,b) => b.score - a.score);
+    list.replaceChildren(...samples.map(entry => entry.item));
   }
 
   // ---------- SponsorBlock ----------
@@ -356,7 +358,7 @@ const MYTUBE_PREVIEW = (() => {
       if (!item) continue;
       let on = !!tg[id] && S.enabled;
       if (on && item.requires && !item.requires.every((r) => tg[r])) on = false;
-      if (item.action || item.style) {
+      if (item.action || el.classList.contains('yt-note')) {
         // behavioural and layout toggles are shown as notes, highlighted when on
         el.classList.toggle('note-on', on);
         el.classList.remove('hidden');
@@ -389,6 +391,7 @@ const MYTUBE_PREVIEW = (() => {
     if (settings) S = settings;
     if (prof !== undefined) profile = prof;
     if (!S || !screen) return;
+    screen.classList.toggle('grayscale', S.enabled && S.toggles.grayscale);
     if (scene === 'quality') updateQuality();
     else if (scene === 'recs') updateRecs();
     else if (scene === 'sb') updateSb();

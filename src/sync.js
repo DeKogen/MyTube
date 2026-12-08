@@ -9,7 +9,6 @@
 
 const SYNC_FILE = 'mytube-sync.json';
 const SYNC_API = 'https://api.github.com';
-const SYNC_HISTORY_MAX = 3000;
 
 let syncRunning = null;
 let syncSelfWrite = 0;   // when the sync itself wrote storage; its own change event is ignored
@@ -37,6 +36,13 @@ function syncPayload(s, history) {
   return { app: 'mytube-sync', v: 1, savedAt: Date.now(), history, settings: s };
 }
 
+// Plan consent, profile and the current viewing scenario belong to this browser.
+function forGist(payload) {
+  const recs = { ...payload.settings.recs };
+  delete recs.ai;
+  return { ...payload, settings: { ...payload.settings, recs } };
+}
+
 // Canonical JSON: sorted keys, so two machines that built the same data in a different
 // order compare equal. savedAt stamps are dropped, they change on every save.
 function canon(v, drop) {
@@ -62,19 +68,42 @@ function mergeHistory(a, b) {
     m.watched = Math.max(Number(old.watched) || 0, Number(n.watched) || 0);
     m.duration = Math.max(Number(old.duration) || 0, Number(n.duration) || 0);
     m.at = Math.max(old.at || 0, n.at || 0);
+    if (old.openedAt || n.openedAt) m.openedAt = Math.max(old.openedAt || 0, n.openedAt || 0);
     for (const k of ['title', 'author', 'key']) if (!m[k] && old[k]) m[k] = old[k];
-    // judgements: the newer entry wins when it has one; an empty newer entry does not erase the older
-    for (const k of ['vote', 'why', 'tags', 'verdict']) {
-      if (has(n[k])) m[k] = n[k];
-      else if (has(old[k])) m[k] = old[k];
-      else delete m[k];
+    // Select one complete decision, including its expiry or explicit undo.
+    // Playback can advance at without changing that decision. Entries from
+    // earlier versions only have at, and an absent vote there meant "unknown".
+    const stamped = n.feedbackAt || old.feedbackAt;
+    const choice = stamped ? ((n.feedbackAt || 0) >= (old.feedbackAt || 0) ? n : old) : (n.vote ? n : old);
+    for (const k of ['vote', 'why', 'snoozeUntil', 'feedbackAt', 'visualThumbnail']) {
+      if (has(choice[k])) m[k] = choice[k]; else delete m[k];
+    }
+    if (!stamped && choice.vote && choice.at) m.feedbackAt = choice.at;
+    // Corrections to two different thumbnail rules on the same video coexist.
+    // A clear is timestamped so an older device cannot resurrect the example.
+    if (Array.isArray(old.visualCorrections) || Array.isArray(n.visualCorrections)) {
+      const corrections = new Map();
+      for (const h of [old, n]) for (const correction of Array.isArray(h.visualCorrections) ? h.visualCorrections : []) {
+        if (!correction?.rule || !Number.isSafeInteger(correction.at)) continue;
+        const prev = corrections.get(correction.rule);
+        if (!prev || correction.at > prev.at || (correction.at === prev.at && canon(correction) > canon(prev))) {
+          corrections.set(correction.rule, correction);
+        }
+      }
+      m.visualCorrections = [...corrections.values()].sort((x, y) => x.rule.localeCompare(y.rule, 'en'));
+    }
+    const labels = n.tagsAt || old.tagsAt
+      ? ((n.tagsAt || 0) >= (old.tagsAt || 0) ? n : old)
+      : (has(n.tags) || n.verdict ? n : old);
+    for (const k of ['tags', 'verdict', 'tagsAt']) {
+      if (has(labels[k])) m[k] = labels[k]; else delete m[k];
     }
     by.set(h.id, m);
   };
   a.forEach(put);
   b.forEach(put);
   const out = [...by.values()].sort((x, y) => (x.at || 0) - (y.at || 0));
-  return out.length > SYNC_HISTORY_MAX ? out.slice(out.length - SYNC_HISTORY_MAX) : out;
+  return mytubeTrimHistory(out);
 }
 
 function mergeSettings(local, remoteRaw, includeSettings) {
@@ -86,6 +115,7 @@ function mergeSettings(local, remoteRaw, includeSettings) {
   const newer = remoteNewer ? remote : local;
   const older = remoteNewer ? local : remote;
   out.recs.channels = { ...older.recs.channels, ...newer.recs.channels };
+  out.recs.ai = { ...local.recs.ai };
   out.sync = JSON.parse(JSON.stringify(local.sync));
   out.savedAt = Math.max(local.savedAt || 0, remote.savedAt || 0);
   return out;
@@ -137,23 +167,29 @@ function syncNow(reason) {
 }
 
 async function doSync(reason) {
-  const { s, token, history } = await syncLocal();
+  const { s, token } = await syncLocal();
   if (!s.sync.enabled || !token || !s.sync.gistId) {
     return syncStatus({ ok: false, skipped: true, error: !s.sync.enabled ? '' : !token ? 'No token saved.' : 'Not connected.' });
   }
   try {
     const remote = await readGist(token, s.sync.gistId);
-    const local = syncPayload(s, history);
-    const merged = remote ? mergePayload(local, remote, s.sync.includeSettings) : local;
     let pulled = false;
     let pushed = false;
-    if (!same(merged.history, history) || !same(merged.settings, s)) {
-      syncSelfWrite = Date.now();
-      await chrome.storage.local.set({ history: merged.history, settings: merged.settings });
-      pulled = true;
-    }
-    if (!remote || !same(merged, remote)) {
-      await writeGist(token, s.sync.gistId, merged);
+    const merged = await withHistoryWrite(async () => {
+      const current = await syncLocal();
+      if (!current.s.sync.enabled || current.token !== token || current.s.sync.gistId !== s.sync.gistId) throw new Error('Sync settings changed.');
+      const local = syncPayload(current.s, current.history);
+      const data = remote ? mergePayload(local, remote, current.s.sync.includeSettings) : local;
+      if (!same(data.history, current.history) || !same(data.settings, current.s)) {
+        syncSelfWrite = Date.now();
+        await chrome.storage.local.set({ history: data.history, settings: data.settings });
+        pulled = true;
+      }
+      return data;
+    });
+    const shared = forGist(merged);
+    if (!remote || !same(shared, remote)) {
+      await writeGist(token, s.sync.gistId, shared);
       pushed = true;
     }
     return syncStatus({ ok: true, reason, pulled, pushed, entries: merged.history.length });
@@ -177,7 +213,7 @@ async function syncConnect(tokenRaw) {
     const body = {
       description: 'MyTube sync: watch history, votes, tags, settings',
       public: false,
-      files: { [SYNC_FILE]: { content: JSON.stringify(syncPayload(s, history)) } },
+      files: { [SYNC_FILE]: { content: JSON.stringify(forGist(syncPayload(s, history))) } },
     };
     const c = await gh(token, '/gists', { method: 'POST', body: JSON.stringify(body) });
     if (!c.ok) throw new Error('Could not create the gist (' + c.status + ').');

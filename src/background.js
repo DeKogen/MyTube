@@ -1,16 +1,17 @@
 // Service worker: settings init, element-picker hotkey, speed probe, SponsorBlock requests.
 
-importScripts('registry.js', 'settings.js', 'sync.js');
+importScripts('registry.js', 'settings.js', 'appearance-registration.js', 'history.js', 'review-history.js', 'sync.js', 'vision.js', 'ai.js', 'replay-frame.js', 'replay-cache.js');
 
 chrome.runtime.onInstalled.addListener(async () => {
   const s = await mytubeLoad();
   await mytubeSave(s);
   scheduleSync(s);
+  await Promise.all([syncAppearanceRegistration(), initHiddenReview()]);
 });
 chrome.runtime.onStartup.addListener(async () => {
   const s = await mytubeLoad();
   scheduleSync(s);
-  syncNow('startup');
+  await Promise.all([syncAppearanceRegistration(), syncNow('startup')]);
 });
 
 // Self-update for the unpacked install: every 15 minutes re-read manifest.json from disk
@@ -41,6 +42,55 @@ chrome.commands.onCommand.addListener(async (cmd) => {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg) return false;
+  if (msg.type === 'mytube-sync-appearance' && sender.id === chrome.runtime.id &&
+    ['options/options.html', 'popup/popup.html'].some(path => sender.url?.split(/[?#]/)[0] === chrome.runtime.getURL(path))) {
+    syncAppearanceRegistration(msg.grayscale).then(() => reply({ok:true}), error => reply({ok:false, error:error.message}));
+    return true;
+  }
+  const feed = sender.id === chrome.runtime.id ? mytubeSenderPage(sender) : null;
+  const review = sender.id === chrome.runtime.id && sender.url?.split(/[?#]/)[0] === chrome.runtime.getURL('review/review.html');
+  if (msg.type === 'mytube-replay-frame' && (feed?.pathname === '/' || review) &&
+      typeof msg.id === 'string' && /^[\w-]{11}$/.test(msg.id)) {
+    if (review && msg.key) {
+      MYTUBE_FRAME_CACHE.exact(msg.id, msg.key).then(reply, () => reply(null));
+    } else {
+      mytubeLoad().then(s => s.enabled && s.toggles['replay-frames'] && !s.toggles['home-feed']
+        ? MYTUBE_FRAME_CACHE.get(msg.id, msg.width, msg.cachedOnly === true) : null).then(reply, () => reply(null));
+    }
+    return true;
+  }
+  if (feed && msg.type === 'mytube-open-review') {
+    chrome.tabs.create({ url: chrome.runtime.getURL('review/review.html') }).then(() => reply({ok:true}), () => reply({ok:false}));
+    return true;
+  }
+  if (feed && msg.type === 'mytube-record-hidden' && Array.isArray(msg.items)) {
+    recordHiddenReview(msg.items.slice(0, 150)).then(reply, () => reply({ok:false}));
+    return true;
+  }
+  if (review && msg.type === 'mytube-review-init') {
+    initHiddenReview().then(reply, () => reply({ok:false}));
+    return true;
+  }
+  if (msg.type === 'mytube-review-correct' && (review || (feed && mytubeFeedRoute(feed.pathname)
+    && ['similar','undo'].includes(msg.mode)))) {
+    correctHiddenThumbnail(msg, !!feed).then(reply, e => reply({ok:false, error:e.message}));
+    return true;
+  }
+  if (msg.type === 'remove-preview-rule' && sender.id === chrome.runtime.id
+    && sender.url?.split(/[?#]/)[0] === chrome.runtime.getURL('options/options.html')) {
+    removePreviewRule(msg.rule).then(reply, e => reply({ ok: false, error: e.message }));
+    return true;
+  }
+  if (msg.type === 'history-change' && sender.id === chrome.runtime.id && sender.frameId === 0
+    && sender.url?.startsWith('https://www.youtube.com/')) {
+    recordHistoryChange(msg.change).then(reply, e => reply({ ok: false, error: e.message }));
+    return true;
+  }
+  if (msg.type === 'history-clear' && sender.url?.split(/[?#]/)[0] === chrome.runtime.getURL('options/options.html')) {
+    withHistoryWrite(() => withReviewWrite(() => chrome.storage.local.set({ history: [], mytubeHiddenReview: [],
+      mytubeReviewMigrated: true, mytubeHasHiddenReview: false }))).then(() => reply({ ok: true }), () => reply({ ok: false }));
+    return true;
+  }
   if (msg.type === 'speed') {
     measureSpeed(msg.probe || {}).then(
       (mbps) => reply({ mbps }),

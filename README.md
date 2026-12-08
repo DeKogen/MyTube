@@ -11,6 +11,8 @@ Personal YouTube extension for Vivaldi (any Chromium): hides the noise down to c
 
 After editing files: Reload on the extension card, then reload the YouTube tab.
 
+**Grayscale** is on by default for the YouTube interface, thumbnails and video playback, including fullscreen. Switch it off in the MyTube popup or under **Options → General** to restore color. MyTube registers your choice with the browser so new videos open in the selected mode even after clearing YouTube site data.
+
 ## Sync between machines
 
 On the other machine clone the repo over HTTPS, load it unpacked, then run once:
@@ -68,7 +70,7 @@ A manual pick in the player menu is respected until the video changes (configura
 
 ## Recommendations
 
-Every card (home, subscriptions, search, related) gets a score: channel boost plus **all** matching rules. Below the dim threshold the card is greyed, below the hide threshold it is hidden. Optional: sort home/subscriptions by score, show the score on the card (hover shows which rules fired).
+On enabled feeds such as Home, Subscriptions and Search, MyTube scores each card using its channel boost and matching rules. Below the dim threshold the card is greyed, below the hide threshold it is hidden. The score tooltip lists the rules that fired. Feed controls and automatic assessments are disabled during playback and in fullscreen. Watch-page tags and the manual assessment under the player remain available.
 
 Signals:
 
@@ -80,9 +82,13 @@ Text keys support `contains`, `!contains` and `~` (regex).
 
 ### Discovery
 
-Home is the discovery feed: it is no longer hidden or redirected by default. In allow-list mode (on for Home and the related column by default) a card is shown only when its score is positive, so it needs a reason: a channel you finish, a match with your interests list, a new channel on your topics. Everything else is hidden; a chip in the corner shows "N hidden · show" and reveals them dimmed.
+**Video frame thumbnails** is enabled by default under **Options → Home and feeds**. On Home, MyTube picks a detailed frame near the most replayed moment, or near the middle if the replay graph is missing. Hover over a timeline frame to see its time. When the timeline is too small for your card and display, MyTube looks for a higher-resolution automatic video still. A new card can briefly show a static placeholder. If a suitable frame is slow or unavailable, the original cover appears and stays steady while you look at it. MyTube keeps recent frames on this device for the next visit. Frame selection uses no playback or ChatGPT. If a saved visual rule is checking an image, **Show thumbnail** reveals it.
 
-So the feed does not collapse into one channel, allow-list pages have two variety limits (options → Discovery): at most **2 cards per channel** (a card you voted want ignores the cap), and up to **35 % of the feed** is filled with neutral cards (score ≤ 0, not dimmed) from channels not on screen yet, at most one per channel, outlined in blue dashes. Want / skip on them is how the feed learns new channels. The score tooltip shows `channel cap` or `explore: new channel`.
+**Show whole rows on Home** is enabled by default under **Options → Home and feeds**. MyTube fits groups of complete rows to your window, including titles and controls, and leaves room between groups so you can stop with a clear lower edge. The spaces scroll with the cards. Wheel, trackpad and keyboard use the browser’s normal scrolling.
+
+**Focused** is the default Home filter. It uses repeated negative feedback, interests and viewing patterns to make hiding decisions. **Fewer short excerpts and edits** filters identifiable excerpts up to two minutes long across topics, including movie scenes, podcast clips and gameplay highlights from unfamiliar channels. It also picks up labeled fan edits with few views. Set **⋯ → Format → Short excerpts** on a card to teach that preference across channels, or use **Want** to keep an individual exception. **Balanced** uses your regular scores and thresholds. Both modes are available directly in the toolbar popup.
+
+Once positive-only discovery is active, Focused can introduce one neutral discovery, then measures the exploration allowance against the cards it actually shows. Use **Recommendations → Advanced** to change the allowance or the limit per channel. **Show hidden** reveals the reason on each card. For a thumbnail rule, choose **Allow similar** to teach an exception with the actual image, **Add context** to explain it or **Undo** to reverse it.
 
 Signals added for this:
 
@@ -91,13 +97,32 @@ Signals added for this:
 - **Regret learning**: a video opened and abandoned within 90 s marks its title words as "regret" terms → `regretHits`.
 - `viewsPerDay` for "viral from a channel I never watched".
 - Tag bar under the player after watching, grouped by sign. Good: would rewatch, learned something, interesting, well made, fun, calm. Neutral: background. Wrong: boring, too long / padded, outdated, nothing new, too many ads, low effort / AI, not my topic, bait, rage / drama. Each tag has a weight −3…3 and a "words" flag: topic tags (words on) teach the title-word profile, craft tags (words off) judge the channel only. Positive sum counts as finished, negative as abandoned, zero is only recorded. Keys: `tagScore`, `channelTagAvg`, `channelTagged`. The list is editable in options. It glows "How was it?" at 80 % or at the end.
-- Vote bar under every thumbnail. This video: want / skip, stored per video (`vote` key, ±100 by default) and teaching the profile like a finished or abandoned watch. After a vote a "why?" row appears with reasons from an editable list (my topic, curious, trusted channel · not my topic, seen it, not now, too long, too short, outdated, same again, low effort / AI, bait, rage / drama). A reason has a weight (sums into `voteScore`, ids in `voteWhy`) and a "words" flag: topic reasons teach the title-word profile, the others only count for the channel. This channel: more (+20 boost) / block (−1000); undoing or switching a vote reverts the boost. On narrow cards only the icons are shown. Everything is logged to the dataset as a label.
+- Open a thumbnail to signal curiosity. Repeated opens of different videos with similar titles give that topic a small boost. **Want** records an explicit preference.
+- **Skip** hides the card and gives similar videos a small penalty. **Less like this** gives a stronger penalty. With history learning on, the filter also uses earlier skips and weighs repeated matches more heavily. **Undo** restores the previous choice and its effect on future scores. Use **⋯** for detailed feedback, including **Already watched** and **Later**.
+- Under **⋯ → Format**, choose a format to see less often. For example, **Reactions** lowers the score of other identifiable reactions across channels. The optional AI note gives context for text-based viewing advice.
+- Under **⋯ → Image**, describe a recurring visual detail, such as “an open mouth next to a giant red arrow.” Press Enter or choose **Save and hide**. MyTube checks the pictures of eligible nearby cards against your rule and available examples.
+- Open **Review hidden** in the feed or from the MyTube popup to see recent decisions. **What matched** shows the concrete detail the model observed. **Allow this video** creates an exception for one video and rule. **Allow similar** also teaches that rule with the image MyTube evaluated. Use **Add context** to explain the distinction and **Undo** to reverse a correction. The local journal retains up to 150 recent decisions for 30 days. Saved exceptions remain available under **Allowed** after a decision leaves the journal. Earlier records can show the rule even when the original model did not give a reason.
+- Turn on **Always hide matching formats** to remove identifiable examples of the selected formats from your feed. **Always hide titles containing** accepts a literal word or phrase, such as `celebrity gossip`. These explicit rules work with history learning off. **Undo** restores the previous choice. Use **Options → Recommendations → Preview rules → Allow again** to remove a visual rule, format block or title phrase.
 
 History is not part of the settings export; it has its own download and clear buttons.
 
+### ChatGPT viewing advice
+
+On Windows, install the native helper using the command under **Sync between machines**. Open **Options → Recommendations → ChatGPT**, then **Sign in with ChatGPT**. Approve plan usage in the browser. Choose **Evaluate videos automatically** to start sending assessments to OpenAI. The feature starts off. The active account and this choice are local to each browser.
+
+Use **Add account** to connect another ChatGPT account under a local name. After sign-in succeeds, MyTube uses that account for subsequent assessments. Use the **Active account** picker to switch back. Windows protects each registration separately. When OpenAI reports a limit, MyTube pauses that account and can retry after the reported delay, or after 15 minutes when the service gives no time. ChatGPT's usage page shows the account's plan and app limits. **Sign out** disconnects the selected profile. [OpenAI account management](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions)
+
+The scenario and available minutes are optional. With learning enabled, MyTube adds channel affinity, feedback and a recent preference summary. From the last 30 days it draws up to three positive and three negative video examples, plus up to six distinct skip preferences with their optional notes. A recent matching skip can fill one of the three negative example slots. Plain skips are labeled as weak signals. The model also uses explicit ratings, typical viewing duration and local time in the context of the viewer's habits or stated plans. Turning off history learning excludes those history signals from the model input.
+
+The assessment uses available subtitle excerpts, the author's description or the feed card. Expand the verdict on a card to see the reason in English and the evidence used. The verdict adjusts the card score by +40 for **watch**, −10 for **later** or −60 for **skip**. Explicit votes, ratings and blocks retain priority. Automatic requests run on enabled recommendation pages, up to four candidates per page and local hour, with a rolling cap of twelve automatic evaluations per hour across tabs. Other cards can be assessed on demand. The browser caches results for the same video and context during the session.
+
+For a direct video link, use the assessment button under the player. If you open YouTube's transcript after receiving an assessment based on the description, you can ask MyTube to reassess using the visible transcript.
+
+**Apply visual thumbnail rules** runs independently of automatic viewing advice. It uses the same account sign-in. Visual matching sends thumbnail pixels, rule descriptions and available reference images to the model. The extension keeps reference images and recent visual decisions in local browser storage. While it checks a picture, the title stays available. A slow or unavailable check offers **Show thumbnail** on that card. Switching this option off uncovers previews and keeps the rules for later.
+
 ## Sync between computers
 
-Options → Sync. Paste a GitHub token with the gist permission and press Connect: the first machine creates a secret gist `mytube-sync.json`, every other machine with the same token finds it. The background merges every N minutes, half a minute after each change and at browser start. History is merged per video (newer entry wins, votes and tags are never dropped by an entry without them, watched seconds are the max), channel boosts are a union, settings come from the machine that saved last when "also sync settings" is on. The token stays in the browser and is not exported. The dataset is not synced.
+Options → Sync. Connect with a GitHub token with the gist permission. The first machine creates the secret gist `mytube-sync.json`, and another machine with the same token can join it. The background merges every N minutes, after local changes and at browser start. Each video's latest feedback travels together with its reasons and expiry. Playback updates preserve that decision, including an undo. Channel boosts are merged by key. Other settings follow the latest save when settings sync is enabled. The GitHub token and the dataset stay in the browser.
 
 Debug in the YouTube tab console (MyTube extension context): `MYTUBE_RECS._.extract(document.querySelector('ytd-rich-item-renderer'))`.
 

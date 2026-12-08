@@ -2,37 +2,71 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MyTube</title>
-  <style>
-    body { width: 280px; margin: 0; padding: 12px; font: 13px/1.4 system-ui, "Segoe UI", Arial, sans-serif; background: #1b1b1f; color: #eee; }
-    h1 { font-size: 15px; margin: 0 0 10px; }
-    label.row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; cursor: pointer; }
-    button { display: block; width: 100%; margin-bottom: 8px; padding: 8px 10px; background: #2b2b31; color: #eee; border: 1px solid #444; border-radius: 6px; cursor: pointer; font: inherit; text-align: left; }
-    button:hover { background: #363640; }
-    .status { color: #aaa; font-size: 12px; margin-top: 6px; white-space: pre-line; }
-    kbd { background: #333; border-radius: 4px; padding: 1px 5px; font-size: 11px; }
-    #channel { margin-top: 10px; padding-top: 10px; border-top: 1px solid #333; }
-    #channel .name { font-weight: 600; margin-bottom: 2px; }
-    #channel .btns { display: flex; gap: 6px; margin-top: 8px; }
-    #channel .btns button { margin: 0; padding: 6px 8px; text-align: center; flex: 1; }
-    #channel .btns button.danger { border-color: #7a2d2d; color: #ff9c9c; }
-  </style>
+  <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <h1>MyTube</h1>
-  <label class="row"><input type="checkbox" id="enabled"> Extension enabled</label>
-  <button id="pick">Pick an element on this tab <kbd>Alt+Shift+M</kbd></button>
-  <button id="options">Options</button>
-  <div class="status" id="status"></div>
-  <div id="channel" hidden>
-    <div class="name" id="ch-name"></div>
-    <div class="status" id="ch-info"></div>
-    <div class="btns">
-      <button id="ch-more" title="+20 to every video of this channel">More</button>
-      <button id="ch-less" title="−20 to every video of this channel">Less</button>
-      <button id="ch-block" class="danger" title="−1000: never show">Hide</button>
+  <header>
+    <img src="../icons/48.png" width="36" height="36" alt="">
+    <div class="brand"><h1>MyTube</h1><p id="context">YouTube preferences</p></div>
+    <label class="power" title="Enable or pause MyTube on YouTube">
+      <input type="checkbox" id="enabled" role="switch" aria-label="Enable MyTube" disabled>
+      <span class="power-dot" aria-hidden="true"></span><span id="power-label">On</span>
+    </label>
+  </header>
+
+  <main>
+    <section class="filter panel" aria-labelledby="filter-title">
+      <h2 id="filter-title">Feed filter</h2>
+      <fieldset id="filter-modes" aria-labelledby="filter-title" aria-describedby="filter-hint" disabled>
+        <label><input type="radio" name="filter" value="off"><span>Off</span></label>
+        <label><input type="radio" name="filter" value="balanced"><span>Balanced</span></label>
+        <label><input type="radio" name="filter" value="focused"><span>Focused</span></label>
+      </fieldset>
+      <p class="hint" id="filter-hint"></p>
+      <a id="ai-pause" href="../options/options.html#rec-ai" target="_blank" rel="noopener" hidden><span id="ai-pause-label">AI paused · usage limit</span> <span aria-hidden="true">›</span></a>
+      <div class="feed-count" id="feed-count" hidden>
+        <span>Hidden on this feed</span><strong id="hidden-count"></strong>
+      </div>
+    </section>
+
+    <section class="channel panel" id="channel" aria-labelledby="ch-name" hidden>
+      <div class="section-label">This channel <span id="ch-preference" role="status"></span></div>
+      <h2 id="ch-name"></h2>
+      <div class="channel-actions">
+        <button id="ch-less" title="Reduce this channel’s recommendation score by 20">Less often</button>
+        <button id="ch-more" title="Raise this channel’s recommendation score by 20">More often</button>
+        <button id="ch-block">Hide</button>
+      </div>
+    </section>
+
+    <div class="tools">
+      <label class="tool">
+        <span class="tool-icon mono" aria-hidden="true"></span><span>Grayscale</span>
+        <input type="checkbox" id="grayscale" role="switch" class="switch" disabled>
+      </label>
+      <button class="tool" id="pick" hidden>
+        <span class="tool-icon target" aria-hidden="true"></span><span>Pick an element</span>
+        <kbd id="shortcut" hidden></kbd>
+      </button>
+      <a class="tool" id="open-youtube" href="https://www.youtube.com/" target="_blank" rel="noopener" hidden>
+        <span class="tool-icon play" aria-hidden="true"></span><span>Open YouTube</span><span class="end" aria-hidden="true">↗</span>
+      </a>
     </div>
-  </div>
+
+    <details id="details" hidden>
+      <summary>Tab details</summary>
+      <dl id="diagnostics"></dl>
+    </details>
+    <p id="status" role="status" hidden></p>
+  </main>
+
+  <footer>
+    <button id="review">Review hidden <span aria-hidden="true">›</span></button>
+    <button id="options">Settings <span aria-hidden="true">›</span></button>
+  </footer>
+
   <script src="../src/registry.js"></script>
   <script src="../src/settings.js"></script>
   <script src="popup.js"></script>

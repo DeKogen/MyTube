@@ -3,8 +3,8 @@
 #   powershell -ExecutionPolicy Bypass -File tools\install.ps1 -ExtensionId <id>   # if the computed id is wrong
 #   powershell -ExecutionPolicy Bypass -File tools\install.ps1 -AutoPull           # plus pull at logon / unlock / daily
 #
-# Registers the native messaging host "com.mytube.pull" (current user, no admin) that the
-# "Check for updates" button talks to. The extension id is shown on the options page.
+# Registers the native messaging host for updates and ChatGPT (current user, no admin).
+# The extension id is shown on the options page.
 param([string]$ExtensionId, [switch]$AutoPull)
 
 $repo = Split-Path -Parent $PSScriptRoot
@@ -21,7 +21,7 @@ if (-not $ExtensionId) {
 $manifest = Join-Path $PSScriptRoot 'com.mytube.pull.json'
 @{
   name = 'com.mytube.pull'
-  description = 'MyTube: git pull for the unpacked extension'
+  description = 'MyTube updates and ChatGPT recommendations'
   path = (Join-Path $PSScriptRoot 'host.cmd')
   type = 'stdio'
   allowed_origins = @("chrome-extension://$ExtensionId/")
